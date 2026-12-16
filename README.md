@@ -1,11 +1,9 @@
-# 冬日星愿 · 粒子圣诞树
+# Merry Christmas
 
-一张有声圣诞贺卡。打开页面，点击「播放圣诞祝福」：约 16 秒的普通话祝福配有逐句字幕，播放完后星尘才会聚成一棵树。可暂停、继续或重听；音频不可用时会显示文字祝福。
+An immersive Christmas card with a full-screen, interactive WebGL scene. Tap the scene or the play icon to start the music, then tap to scatter and gather or drag to turn the tree. The optional camera control runs hand tracking in the browser; video frames are not sent to a server.
 
-- 树点亮以后，点击切换聚散，拖动旋转。
-- 可切换三套配色、开启圣诞音乐、全屏或暂停动画。
-- 可选手势模式：张手散开，握拳聚拢，张手左右移动可以旋转。识别在访客的浏览器内进行，摄像头画面不上传。首次开启会从 jsDelivr 和 Google 的模型存储下载 MediaPipe 文件。
+The background music is an original instrumental arrangement and recording of **Silent Night** (Franz Xaver Gruber, 1818). It loops while the experience is playing.
 
-项目没有构建步骤。要在本地预览，在项目目录运行 `python -m http.server 8000`，然后打开 `http://localhost:8000`。摄像头需要 localhost 或 HTTPS。
+To add a greeting, place the audio file in this directory and set `src` on `#voice-greeting` in `index.html`. If the file is present, the tree waits in its scattered state, the music quiets under the greeting, and the tree forms when the recording ends.
 
-GitHub Pages 以 `main` 分支的根目录为发布源。资源使用相对路径，支持项目子目录。
+Run `python -m http.server 8000` to preview locally. GitHub Pages publishes the root of `main` without a build step. Hand gestures require HTTPS or localhost and load MediaPipe only when requested.

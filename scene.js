@@ -1,3 +1,5 @@
+import { makeSculpture } from './sculpture.js';
+
 const TAU = Math.PI * 2;
 const TA = Math.PI / 5;
 const MIN_PITCH = -0.36;
@@ -140,8 +142,9 @@ attribute vec4 a_details;
 uniform vec2 u_viewport;
 uniform vec2 u_camera;
 uniform float u_time;
-uniform float u_burst;
+uniform mediump float u_burst;
 uniform float u_scale;
+uniform float u_offset;
 uniform float u_dpr;
 uniform float u_maxSize;
 varying vec4 v_data;
@@ -171,8 +174,9 @@ void main() {
   float depth = p.y * sin(u_camera.y) + p.z * cos(u_camera.y);
   float ry = p.y * cos(u_camera.y) - p.z * sin(u_camera.y);
   float perspective = 10.5 / (10.5 - depth);
-  vec2 viewportPosition = vec2(p.x, ry - .20) * perspective * u_scale / u_viewport;
-  gl_Position = vec4(viewportPosition * 2.0, 0.0, 1.0);
+  vec2 viewportPosition = (vec2(p.x, ry - .20) * perspective * u_scale - vec2(0.0, u_offset)) / u_viewport;
+  float z = kind == 8.0 ? .55 : kind >= 4.0 && a_pos.y > 2.54 ? -.37 : -depth * .084;
+  gl_Position = vec4(viewportPosition * 2.0, z, 1.0);
   gl_PointSize = clamp(a_details.x * u_dpr * perspective, 1.0, u_maxSize);
   float blink = 0.86 + 0.14 * sin(phase + u_time * (1.2 + tone * 1.9));
   float depthLight = clamp(0.87 + depth * 0.16, 0.41, 1.14);
@@ -188,6 +192,7 @@ void main() {
 const fragmentSource = `
 precision mediump float;
 uniform vec3 u_colors[5];
+uniform mediump float u_burst;
 varying vec4 v_data;
 varying float v_light;
 
@@ -229,6 +234,8 @@ void main() {
     a = exp(-r * r * 3.7) * .105 * (1.0 - smoothstep(.66, 1., r));
   }
   a = clamp(a * v_data.w * v_light, 0.0, 1.0);
+  if (kind < 2.0) a *= .25 + .75 * smoothstep(.05,.50,u_burst);
+  if (kind == 4.0) a *= .50 + .50 * smoothstep(.05,.50,u_burst);
   if (a < .003) discard;
   gl_FragColor = vec4(ink * a, a);
 }
@@ -256,40 +263,131 @@ function webglRenderer(gl, points) {
     throw new Error(message || 'Could not create particle shader.');
   }
   const buffer = gl.createBuffer();
-  gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, points, gl.STATIC_DRAW);
-  for (const [name, length, position] of [['a_pos', 3, 0], ['a_burst', 3, 3], ['a_details', 4, 6]]) {
-    const at = gl.getAttribLocation(program, name);
-    gl.enableVertexAttribArray(at);
-    gl.vertexAttribPointer(at, length, gl.FLOAT, false, STRIDE * 4, position * 4);
-  }
-  const uniforms = Object.fromEntries(['viewport', 'camera', 'time', 'burst', 'scale', 'dpr', 'maxSize', 'colors'].map((key) => [key, gl.getUniformLocation(program, `u_${key}${key === 'colors' ? '[0]' : ''}`)]));
+  const attrs = [['a_pos', 3, 0], ['a_burst', 3, 3], ['a_details', 4, 6]]
+    .map(([name, ...values]) => [gl.getAttribLocation(program, name), ...values]);
+  const uniforms = Object.fromEntries(['viewport', 'camera', 'time', 'burst', 'scale', 'offset', 'dpr', 'maxSize', 'colors'].map((key) => [key, gl.getUniformLocation(program, `u_${key}${key === 'colors' ? '[0]' : ''}`)]));
+  const sculpture = makeSculpture(gl);
   gl.clearColor(0, 0, 0, 0);
-  gl.disable(gl.DEPTH_TEST);
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE);
+  gl.useProgram(program);
   gl.uniform1f(uniforms.maxSize, gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1]);
   const bg = new Float32Array(15);
   return {
     draw(s) {
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.depthMask(true);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.disable(gl.BLEND);
+      sculpture.draw(s);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      if (s.burst > .22) gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(false);
+      gl.useProgram(program);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      for (const [at, length, position] of attrs) {
+        gl.enableVertexAttribArray(at);
+        gl.vertexAttribPointer(at, length, gl.FLOAT, false, STRIDE * 4, position * 4);
+      }
       gl.uniform2f(uniforms.viewport, s.width, s.height);
       gl.uniform2f(uniforms.camera, s.yaw, s.pitch);
       gl.uniform1f(uniforms.time, s.time);
       gl.uniform1f(uniforms.burst, s.burst);
       gl.uniform1f(uniforms.scale, s.scale);
+      gl.uniform1f(uniforms.offset, s.offset);
       gl.uniform1f(uniforms.dpr, s.dpr);
       for (let i = 0; i < 5; i++) bg.set(s.colors[i], i * 3);
       gl.uniform3fv(uniforms.colors, bg);
       gl.drawArrays(gl.POINTS, 0, points.length / STRIDE);
     },
     destroy() {
+      sculpture.destroy();
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
     },
   };
+}
+
+function paintFallbackSculpture(ctx, s) {
+  const fade = clamp(1 - s.burst / .47, 0, 1);
+  if (fade <= 0) return;
+  const shades = s.theme === 'ice' ? ['#0a2028', '#3c6f72', '#123d4a'] :
+    s.theme === 'rose' ? ['#250f19', '#75445d', '#482837'] : ['#10281d', '#407051', '#1d4936'];
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.translate(s.width * .5, s.height * .5 + s.offset + s.scale * .2);
+  ctx.scale(s.scale, -s.scale);
+  ctx.fillStyle = '#352a1d';
+  ctx.fillRect(-.1, -2.68, .2, .57);
+  const treeFill = ctx.createLinearGradient(-2.1, 0, 2.1, 0);
+  treeFill.addColorStop(0, shades[0]);
+  treeFill.addColorStop(.34, shades[1]);
+  treeFill.addColorStop(.65, shades[2]);
+  treeFill.addColorStop(1, shades[0]);
+  for (let i = 0; i < 20; i++) {
+    const t = i / 20;
+    const y = mix(-2.12, 2.47, t);
+    const r = 2.10 * Math.pow(1 - t, 1.06);
+    ctx.beginPath();
+    ctx.moveTo(0, y + mix(.75, .30, t));
+    ctx.quadraticCurveTo(-r * .30, y + .13, -r, y - .06);
+    for (let j = 0; j <= 12; j++) {
+      const x = mix(-r, r, j / 12);
+      const drop = j % 2 === 0 ? .12 : .02;
+      ctx.lineTo(x, y - drop - .09 * Math.cos(x * 12 + s.yaw + i));
+    }
+    ctx.quadraticCurveTo(r * .39, y + .12, 0, y + mix(.75, .30, t));
+    ctx.fillStyle = treeFill;
+    ctx.fill();
+    ctx.strokeStyle = '#a0b58c25';
+    ctx.lineWidth = .009;
+    ctx.stroke();
+  }
+  for (let i = 0; i < 61; i++) {
+    const t = (i + .5) / 66, a = i * 2.399963 + s.yaw;
+    if (Math.sin(a) < -.06) continue;
+    const x = Math.cos(a) * (2.11 * Math.pow(1 - t, 1.07) + .03);
+    const y = mix(-2.08, 2.34, t) - Math.sin(a) * .10;
+    const r = (.078 + .048 * (.5 + .5 * Math.cos(i * 12.64))) * (1 - t * .49);
+    const bauble = ctx.createRadialGradient(x - r * .32, y + r * .29, 0, x, y, r * 1.05);
+    bauble.addColorStop(0, '#fff3c9');
+    bauble.addColorStop(.28, i % 3 === 0 ? '#c65f61' : '#e2bd6d');
+    bauble.addColorStop(1, i % 3 === 0 ? '#6e283b' : '#79603a');
+    ctx.fillStyle = bauble;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#d5b16c';
+    ctx.fillRect(x - r * .27, y + r * .86, r * .54, r * .25);
+  }
+  const presents = [[-1.42,.62,.54,'#933c49'],[1.39,.51,.53,'#75563c'],[-.62,.65,.46,'#d6b279'],[.63,.56,.58,'#85384b'],[.06,.38,.35,'#316250']];
+  for (const [x,w,h,tint] of presents) {
+    const y = -2.75 + Math.abs(x) * .08;
+    ctx.fillStyle = tint;
+    ctx.fillRect(x - w * .5, y, w, h);
+    ctx.fillStyle = '#100d0b3b';
+    ctx.fillRect(x + w * .26, y, w * .24, h);
+    ctx.fillStyle = '#d8b26a';
+    ctx.fillRect(x - .04, y, .08, h);
+    ctx.fillRect(x - w * .5, y + h - .08, w, .075);
+  }
+  const gold = ctx.createLinearGradient(-.28, 2.70, .25, 3.17);
+  gold.addColorStop(0, '#ad722d');
+  gold.addColorStop(.49, '#ffe09a');
+  gold.addColorStop(.61, '#e5ac60');
+  gold.addColorStop(1, '#fff4ba');
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = i * TA + Math.PI / 2, r = i % 2 ? .164 : .438;
+    ctx.lineTo(Math.cos(a) * r, 2.78 + Math.sin(a) * r);
+  }
+  ctx.closePath();
+  ctx.fillStyle = gold;
+  ctx.fill();
+  ctx.restore();
 }
 
 function canvasRenderer(ctx, points) {
@@ -343,6 +441,8 @@ function canvasRenderer(ctx, points) {
       }
       ctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
       ctx.clearRect(0, 0, s.width, s.height);
+      ctx.globalCompositeOperation = 'source-over';
+      paintFallbackSculpture(ctx, s);
       ctx.globalCompositeOperation = 'lighter';
       const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), cp = Math.cos(s.pitch), sp = Math.sin(s.pitch);
       for (let i = 0; i < points.length; i += STRIDE) {
@@ -373,7 +473,7 @@ function canvasRenderer(ctx, points) {
         const ry = y * cp - z * sp;
         const perspective = 10.5 / (10.5 - depth);
         const dx = s.width * .5 + x * perspective * s.scale;
-        const dy = s.height * .5 - (ry - .20) * perspective * s.scale;
+        const dy = s.height * .5 - (ry - .20) * perspective * s.scale + s.offset;
         if (dx < -100 || dx > s.width + 100 || dy < -100 || dy > s.height + 100) continue;
         const size = points[i + 6] * perspective * (kind < KIND.ribbon ? 1.25 : 1);
         const blink = .86 + .14 * Math.sin(phase + s.time * (1.2 + tone * 1.9));
@@ -390,9 +490,9 @@ function canvasRenderer(ctx, points) {
 }
 
 /** Attach the particle sculpture to an existing canvas. Pointer/keyboard controls live in the page. */
-export function createScene(canvas, { reducedMotion = false, initialScattered = false } = {}) {
+export function createScene(canvas, { reducedMotion = false, initialScattered = false, immersive = true } = {}) {
   const points = makePoints();
-  const attrs = { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power', premultipliedAlpha: true };
+  const attrs = { alpha: true, antialias: true, depth: true, stencil: false, powerPreference: 'low-power', premultipliedAlpha: true };
   const gl = canvas.getContext('webgl', attrs);
   let renderer = gl ? webglRenderer(gl, points) : null;
   if (!renderer) {
@@ -400,7 +500,7 @@ export function createScene(canvas, { reducedMotion = false, initialScattered = 
     if (ctx) renderer = canvasRenderer(ctx, points);
   }
   let goal = initialScattered ? 1 : 0;
-  const state = { width: 0, height: 0, dpr: 1, scale: 1, time: 0, burst: goal, yaw: -.27, pitch: DEFAULT_PITCH, colors: palette('gold'), theme: 'gold' };
+  const state = { width: 0, height: 0, dpr: 1, scale: 1, offset: 0, time: 0, burst: goal, yaw: -.27, pitch: DEFAULT_PITCH, colors: palette('gold'), theme: 'gold' };
   let paused = false;
   let destroyed = false;
   let angle = state.yaw;
@@ -412,11 +512,12 @@ export function createScene(canvas, { reducedMotion = false, initialScattered = 
   function measure() {
     const { width, height } = canvas.getBoundingClientRect();
     if (width < 2 || height < 2) return false;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3500000 / (width * height)));
     state.width = width;
     state.height = height;
     state.dpr = dpr;
-    state.scale = Math.min(height * .129, width * .187);
+    state.scale = immersive ? Math.min(height * .102, width * .191) : Math.min(height * .129, width * .187);
+    state.offset = immersive ? height * .045 : 0;
     if (canvas.width !== Math.round(width * dpr)) canvas.width = Math.round(width * dpr);
     if (canvas.height !== Math.round(height * dpr)) canvas.height = Math.round(height * dpr);
     return true;

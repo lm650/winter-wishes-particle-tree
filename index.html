@@ -1,106 +1,38 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#08120e">
-  <meta name="description" content="一封送给你的圣诞祝福。听完这段冬日来信，散落的星光会为你聚成一棵圣诞树。">
-  <title>冬日星愿 · 粒子圣诞树</title>
+  <meta name="theme-color" content="#04100d">
+  <meta name="description" content="A Christmas night in a forest of starlight.">
+  <title>Merry Christmas</title>
   <link rel="icon" href="./star.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=greeting">
-  <script type="module" src="./main.js?v=greeting"></script>
+  <link rel="stylesheet" href="./style.css?v=night">
+  <script type="module" src="./main.js?v=night"></script>
 </head>
 <body>
-  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="icon-star" viewBox="0 0 24 24"><path d="M12 1c.9 6.8 3.2 9.1 11 11-7.8 1.9-10.1 4.2-11 11-1-6.8-3.3-9.1-11-11C8.7 10.1 11 7.8 12 1Z"/></symbol>
-    <symbol id="icon-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15 9a4 4 0 0 1 0 6m2.5-9a8 8 0 0 1 0 12"/></symbol><symbol id="icon-muted" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Zm4 5 5 5m0-5-5 5"/></symbol>
-    <symbol id="icon-fullscreen" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
-    <symbol id="icon-minimize" viewBox="0 0 24 24"><path d="M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5"/></symbol>
-    <symbol id="icon-camera" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></symbol>
-    <symbol id="icon-mouse" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/></symbol>
-    <symbol id="icon-orbit" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-33 12 12)"/><circle cx="12" cy="12" r="2"/></symbol>
-    <symbol id="icon-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 2.7 6.4M3 5v7h7"/></symbol>
-    <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14"/></symbol>
-    <symbol id="icon-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z"/></symbol>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="sprites" aria-hidden="true">
+    <symbol id="icon-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M8 4.8a.8.8 0 0 1 1.2-.7l11 7.2a.83.83 0 0 1 0 1.4l-11 7.2a.8.8 0 0 1-1.2-.7z"/></symbol>
+    <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M8.5 5.75v12.5m7-12.5v12.5"/></symbol>
+    <symbol id="icon-replay" viewBox="0 0 24 24"><path d="M3.5 11.5a8.5 8.5 0 1 1 2.58 6.62M3.5 5.5v6h6"/></symbol>
+    <symbol id="icon-camera" viewBox="0 0 24 24"><rect x="2.5" y="6.75" width="13.5" height="10.5" rx="2.5"/><path d="m16 10 5.5-3v10L16 14"/></symbol>
   </svg>
-  <div class="shell">
-    <header class="masthead">
-      <a class="brand" href="./" aria-label="冬日星愿首页">
-        <span class="brand-mark"><svg><use href="#icon-star"/></svg></span>
-        <span><strong>冬日星愿</strong><small>WINTER WISHES</small></span>
-      </a>
-      <span class="edition"><i></i> 冬日声音贺卡 <span class="edition-slash">/</span> NO. 01</span>
-      <div class="header-controls">
-        <button class="icon-button" id="sound" type="button" aria-label="开启音乐" title="开启音乐" aria-pressed="false"><svg><use href="#icon-muted"/></svg></button>
-        <button class="icon-button" id="fullscreen-toggle" type="button" aria-label="进入全屏" title="进入全屏"><svg><use href="#icon-fullscreen"/></svg></button>
-      </div>
-    </header>
-
-    <main class="main">
-      <section class="intro" aria-labelledby="headline">
-        <div class="eyebrow"><span></span> A CHRISTMAS LETTER</div>
-        <h1 id="headline">送给你的<br><em>圣诞祝福</em></h1>
-        <p class="intro-text">给忙碌的一年留一小段安静。<br>听完这封冬日来信，星光会为你聚成一棵树。</p>
-        <div class="greeting-actions">
-          <button class="button primary" id="greeting-play" type="button"><svg><use href="#icon-play"/></svg><span>播放圣诞祝福</span></button>
-          <span class="greeting-duration"><i></i> 约 16 秒 <b>·</b> 中文语音</span>
-        </div>
-        <p class="greeting-status" id="greeting-status" role="status" hidden></p>
-        <div class="interactive-controls" id="interactive-controls" hidden>
-          <div class="actions">
-            <button class="button secondary" id="magic" type="button" aria-pressed="false"><svg><use href="#icon-star"/></svg><span>散开星尘</span></button>
-            <button class="button secondary" id="camera" type="button" aria-pressed="false" aria-describedby="gesture-note"><svg><use href="#icon-camera"/></svg><span>开启手势</span></button>
-          </div>
-          <p class="gesture-note" id="gesture-note" role="status">张手散开 · 握拳聚拢 <span>｜</span> 摄像头可选</p>
-        </div>
-        <audio id="greeting-audio" src="./blessing.mp3" preload="none" playsinline></audio>
-      </section>
-
-      <section class="visual" aria-label="互动粒子场景">
-        <div class="stage" id="stage" data-greeting="idle">
-          <div class="stage-grid" aria-hidden="true"></div>
-          <div class="halo" aria-hidden="true"></div>
-          <div class="starfield" id="starfield" aria-hidden="true"></div>
-          <span class="corner top-left"></span><span class="corner top-right"></span><span class="corner bottom-left"></span><span class="corner bottom-right"></span>
-          <div class="stage-label"><i></i><span id="scene-label">圣诞来信</span></div>
-          <span class="stage-index" aria-hidden="true">01 <b>/</b> WITH LOVE</span>
-          <canvas id="particle-canvas" aria-label="冬日星尘"></canvas>
-          <div class="letter-cover" aria-hidden="true">
-            <div class="letter-emblem">
-              <svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="46" stroke-dasharray="1 6" opacity=".55"/><circle cx="48" cy="48" r="36" opacity=".28"/><rect x="23" y="31" width="50" height="34" rx="5"/><path d="m24 34 24 17 24-17M25 63l15-13m31 13L56 50"/><path class="letter-spark" d="M48 42c1 4 2 5 6 6-4 1-5 2-6 6-1-4-2-5-6-6 4-1 5-2 6-6Z"/></svg>
-            </div>
-            <p>冬日来信</p>
-            <span>FOR YOU, WITH LOVE</span>
-          </div>
-          <div class="letter-reading" hidden>
-            <svg aria-hidden="true"><use href="#icon-star"/></svg>
-            <p id="greeting-caption" aria-live="polite" aria-atomic="true"></p>
-            <div id="greeting-progress" class="greeting-progress" role="progressbar" aria-label="祝福播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-          </div>
-          <div class="reveal-glow" aria-hidden="true"></div>
-          <div id="camera-card" class="camera-card" hidden><video id="camera-preview" autoplay muted playsinline aria-label="仅在本机显示的摄像头预览"></video><span><i></i> 本地预览</span></div>
-          <div class="stage-tools" id="stage-tools" hidden>
-            <button class="icon-button mini" id="pause" type="button" aria-label="暂停动画" title="暂停动画" aria-pressed="false"><svg><use href="#icon-pause"/></svg></button>
-            <button class="icon-button mini" id="reset" type="button" aria-label="重置视角" title="重置视角"><svg><use href="#icon-reset"/></svg></button>
-          </div>
-          <p class="orbit-caption" id="orbit-caption" hidden><svg><use href="#icon-orbit"/></svg> 点击散开 / 聚拢 <b>·</b> 拖动旋转</p>
-        </div>
-        <div class="theme-row" role="group" aria-label="选择星光配色">
-          <span class="theme-label">星光配色</span>
-          <button class="theme active" type="button" data-theme="gold" aria-pressed="true"><i></i> 松林暖金</button>
-          <button class="theme" type="button" data-theme="ice" aria-pressed="false"><i></i> 冰蓝极夜</button>
-          <button class="theme" type="button" data-theme="rose" aria-pressed="false"><i></i> 玫瑰暮光</button>
-        </div>
-      </section>
-    </main>
-
-    <footer class="footer">
-      <p><svg><use href="#icon-star"/></svg> 愿你冬日有光，所愿有期。</p>
-      <p class="footer-en">MADE OF STARDUST <span>✦</span> MERRY CHRISTMAS</p>
-    </footer>
-  </div>
-  <noscript><p class="noscript">请开启 JavaScript，点亮这棵圣诞树。</p></noscript>
+  <main class="night" id="night">
+    <div class="sky" aria-hidden="true"></div>
+    <div class="horizon" aria-hidden="true"></div>
+    <canvas id="particle-canvas" aria-label="Interactive Christmas tree"></canvas>
+    <div class="near-snow" id="near-snow" aria-hidden="true"></div>
+    <div class="vignette" aria-hidden="true"></div>
+    <h1><em>Merry</em> Christmas</h1>
+    <div class="controls" role="group" aria-label="Christmas experience controls">
+      <button id="play" type="button" aria-label="Play Christmas music" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-play"/></svg></button>
+      <button id="replay" type="button" aria-label="Replay voice greeting" hidden><svg aria-hidden="true"><use href="#icon-replay"/></svg></button>
+      <button id="camera" type="button" aria-label="Enable hand gestures" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-camera"/></svg></button>
+    </div>
+    <video id="camera-preview" class="camera-preview" muted autoplay playsinline hidden aria-label="Private camera preview"></video>
+    <p id="interaction-status" class="sr-only" role="status"></p>
+    <audio id="christmas-score" src="./christmas-score.mp3" preload="none" loop></audio>
+    <audio id="voice-greeting" preload="none"></audio>
+  </main>
 </body>
 </html>
-
-
