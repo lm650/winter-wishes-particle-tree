@@ -1,23 +1,44 @@
-import { createScene } from './scene.js?v=slow-gather';
-import { createSky } from './sky.js';
+(() => {
+'use strict';
+
+const { createScene } = window.ChristmasScene;
+const { createCinema, createLetter, ease } = window.ChristmasCinema;
 
 const el = (id) => document.getElementById(id);
 const night = el('night');
 const canvas = el('particle-canvas');
 const play = el('play');
-const replay = el('replay');
+const welcome = el('welcome');
+const greeting = el('greeting');
+const skip = el('skip');
+const cardActions = el('card-actions');
+const restart = el('restart');
+const particleToggle = el('particle-toggle');
+const options = el('options');
+const optionsPanel = el('options-panel');
+const fullscreen = el('fullscreen');
+const galaxy = el('galaxy');
 const score = el('christmas-score');
 const voice = el('voice-greeting');
 const camera = el('camera');
 const preview = el('camera-preview');
 const status = el('interaction-status');
 const hasVoice = Boolean(voice.getAttribute('src'));
+const localFile = location.protocol === 'file:';
+const cameraAvailable = !localFile && window.isSecureContext;
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-createSky(el('sky-canvas'));
-const scene = createScene(canvas, { initialScattered: hasVoice || !motion.matches });
-let scattered = hasVoice || !motion.matches;
+const scene = createScene(canvas, { initialScattered: true });
+const cinema = createCinema(el('sky-canvas'), el('effect-canvas'));
+const letter = createLetter(el('letter-canvas'), Array.from(el('message').children, (p) => p.textContent));
+let scattered = true;
 let voiceFinished = !hasVoice;
-let introTimer;
+let mode = 'welcome';
+let time = 0;
+let ambient = 0;
+let opened = false;
+let previousFrame = 0;
+let drawRequest = 0;
+let shownGreeting = false;
 let audioStarted = false;
 let playing = false;
 let playRequest = 0;
@@ -26,45 +47,104 @@ let mixerAttempted = false;
 let mixer;
 let musicGain;
 
-night.dataset.reveal = hasVoice ? 'waiting' : 'ready';
-camera.hidden = hasVoice;
+camera.hidden = hasVoice || !cameraAvailable;
+fullscreen.hidden = !document.fullscreenEnabled;
 
-const snow = document.createDocumentFragment();
-for (let index = 0; index < 23; index++) {
-  const flake = document.createElement('i');
-  flake.style.setProperty('--x', `${(index * 41.71 + 8) % 103}%`);
-  flake.style.setProperty('--size', `${2 + (index * 5.3) % 5}px`);
-  flake.style.setProperty('--pace', `${12 + (index * 6.13) % 14}s`);
-  flake.style.setProperty('--delay', `${-((index * 8.51 + 3) % 25)}s`);
-  flake.style.setProperty('--drift', `${((index * 21.7) % 101) - 50}px`);
-  flake.style.setProperty('--alpha', `.0${2 + index % 4}`);
-  snow.append(flake);
-}
-el('near-snow').append(snow);
-
-function setScattered(value) {
-  clearTimeout(introTimer);
+function setScattered(value, { immediate = false, interactive = false } = {}) {
   scattered = value;
-  scene.setScattered(value);
-  canvas.setAttribute('aria-label', value ? 'Scattered Christmas starlight' : 'Interactive Christmas tree');
+  scene.setScattered(value, { immediate, interactive });
+  canvas.setAttribute('aria-label', value ? '散开的圣诞星尘' : '可旋转、可聚散的粒子圣诞树');
+  particleToggle.querySelector('b').textContent = value ? '聚拢成树' : '散开星尘';
+  if (motion.matches) paint();
 }
 
-if (!hasVoice && scattered) {
-  canvas.setAttribute('aria-label', 'Scattered Christmas starlight');
-  const startIntro = () => {
-    if (document.hidden) return;
-    document.removeEventListener('visibilitychange', startIntro);
-    introTimer = setTimeout(() => setScattered(false), 750);
-  };
-  if (document.hidden) document.addEventListener('visibilitychange', startIntro);
-  else startIntro();
+function setMode(value) {
+  const wasSkipping = document.activeElement === skip;
+  mode = value;
+  night.dataset.mode = value;
+  welcome.hidden = value !== 'welcome';
+  skip.hidden = value !== 'intro';
+  cardActions.hidden = value !== 'card';
+  galaxy.setAttribute('aria-pressed', String(value === 'galaxy'));
+  galaxy.querySelector('b').textContent = value === 'galaxy' ? '回到圣诞树' : '切换到星系';
+  updateScenePause();
+  if (value === 'card' && wasSkipping) restart.focus({ preventScroll: true });
+}
+
+function paint() {
+  const ready = mode === 'card' || mode === 'galaxy';
+  const compose = ready ? 1 : ease(15.4, 18.1, time);
+  const title = ready ? 1 : ease(16.3, 18.6, time);
+  scene.compose(compose);
+  night.style.setProperty('--nightfall', ready ? 1 : ease(6.8, 13.9, time));
+  night.style.setProperty('--tree', mode === 'galaxy' ? 0 : ready ? 1 : ease(7.25, 10.5, time));
+  night.style.setProperty('--title', title);
+  if ((title > 0) !== shownGreeting) {
+    shownGreeting = title > 0;
+    greeting.toggleAttribute('inert', !shownGreeting);
+    greeting.setAttribute('aria-hidden', String(!shownGreeting));
+  }
+  const letters = letter.draw(mode === 'galaxy' ? 0 : ready ? 100 : time, ambient);
+  cinema.draw({ time: ready ? 100 : time, ambient, lights: scene.getLights(),
+    mode: mode === 'card' && motion.matches ? 'still' : mode, letters });
+}
+
+function frame(now) {
+  drawRequest = 0;
+  const dt = previousFrame ? Math.min((now - previousFrame) / 1000, .25) : 0;
+  previousFrame = now;
+  ambient += dt;
+  if (mode === 'intro') {
+    time += dt;
+    if (!voiceFinished) time = Math.min(time, 7.55);
+    if (!opened && time >= 8.3) {
+      opened = true;
+      setScattered(false);
+    }
+    if (time >= 39.7) setMode('card');
+  }
+  paint();
+  queue();
+}
+
+function queue() {
+  if (!drawRequest && !document.hidden && (mode === 'intro' || !motion.matches && mode !== 'welcome')) {
+    drawRequest = requestAnimationFrame(frame);
+  }
+}
+
+function showCard() {
+  opened = true;
+  time = 40;
+  setMode('card');
+  setScattered(false, { immediate: true });
+  paint();
+  queue();
+}
+
+function begin(withAudio, replay = false) {
+  if (withAudio && hasVoice && voiceFinished) {
+    voiceFinished = false;
+    voice.currentTime = 0;
+    camera.hidden = true;
+  }
+  if (withAudio && (!playing || !voiceFinished)) startAudio();
+  if (motion.matches && !replay) return showCard();
+  time = 0;
+  opened = false;
+  previousFrame = 0;
+  scene.resetView();
+  setScattered(true, { immediate: true });
+  setMode('intro');
+  paint();
+  queue();
 }
 
 function setPlaybackState(value) {
   playing = value;
   play.setAttribute('aria-pressed', String(value));
-  play.setAttribute('aria-label', value ? 'Pause audio' : voiceFinished ? 'Play Christmas music' : 'Play Christmas greeting');
-  play.querySelector('use').setAttribute('href', value ? '#icon-pause' : '#icon-play');
+  play.setAttribute('aria-label', value ? '暂停音频' : voiceFinished ? '播放圣诞音乐' : '播放圣诞祝福');
+  play.querySelector('use').setAttribute('href', value ? '#icon-sound' : '#icon-muted');
 }
 setPlaybackState(false);
 
@@ -75,6 +155,7 @@ function setMusicLevel(underVoice) {
 }
 
 function startMixer() {
+  if (localFile) return;
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (Audio && !mixerAttempted) {
     mixerAttempted = true;
@@ -94,11 +175,7 @@ function startMixer() {
 function finishVoice() {
   if (voiceFinished) return;
   voiceFinished = true;
-  night.dataset.reveal = 'ready';
-  camera.hidden = false;
-  replay.hidden = false;
-  scene.resetView();
-  setScattered(false);
+  camera.hidden = !cameraAvailable;
   setMusicLevel(false);
   if (!playing) setPlaybackState(false);
 }
@@ -116,7 +193,7 @@ function voiceFailed() {
   audioStarted = false;
   pauseAudio();
   play.setAttribute('aria-invalid', 'true');
-  status.textContent = 'The voice greeting could not play. Try pressing play again.';
+  status.textContent = '语音祝福无法播放，可以再次点击声音按钮。';
 }
 
 async function startAudio() {
@@ -141,7 +218,7 @@ async function startAudio() {
   if (musicResult.status === 'rejected' && (voiceFinished || voice.paused)) {
     audioStarted = false;
     setPlaybackState(false);
-    status.textContent = 'Audio could not play. Try pressing play again.';
+    status.textContent = '音频无法播放，可以再次点击声音按钮。';
   }
 }
 
@@ -153,51 +230,112 @@ voice.addEventListener('error', () => {
   if (audioStarted) voiceFailed();
 });
 play.addEventListener('click', () => playing ? pauseAudio() : startAudio());
-replay.addEventListener('click', () => {
-  if (!hasVoice) return;
-  voiceFinished = false;
-  if (voice.currentTime) voice.currentTime = 0;
-  night.dataset.reveal = 'waiting';
-  replay.hidden = true;
-  camera.hidden = true;
-  closeCamera();
-  setScattered(true);
+el('begin').addEventListener('click', () => {
+  begin(true);
   play.focus({ preventScroll: true });
-  startAudio();
+});
+skip.addEventListener('click', showCard);
+function toggleOptions(open) {
+  optionsPanel.hidden = !open;
+  options.setAttribute('aria-expanded', String(open));
+}
+options.addEventListener('click', () => toggleOptions(optionsPanel.hidden));
+document.addEventListener('pointerdown', (event) => {
+  if (!optionsPanel.hidden && !optionsPanel.contains(event.target) && !options.contains(event.target)) toggleOptions(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !optionsPanel.hidden) {
+    toggleOptions(false);
+    options.focus();
+  }
+});
+restart.addEventListener('click', () => {
+  toggleOptions(false);
+  closeCamera();
+  begin(hasVoice || !audioStarted, true);
+  skip.focus({ preventScroll: true });
+});
+galaxy.addEventListener('click', () => {
+  toggleOptions(false);
+  if (mode === 'galaxy') showCard();
+  else {
+    closeCamera();
+    setMode('galaxy');
+    paint();
+    queue();
+  }
+  options.focus();
+});
+fullscreen.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await night.requestFullscreen();
+  } catch {
+    status.textContent = '当前浏览器无法进入全屏。';
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  fullscreen.setAttribute('aria-pressed', String(!!document.fullscreenElement));
+  fullscreen.setAttribute('aria-label', document.fullscreenElement ? '退出全屏' : '全屏');
 });
 
+function toggleParticles() {
+  if (mode !== 'card') return;
+  setScattered(!scattered, { interactive: true });
+  status.textContent = scattered ? '星尘已散开。' : '星尘正在聚成圣诞树。';
+}
+
+particleToggle.addEventListener('click', toggleParticles);
 let pointer;
+let suppressClick = false;
 canvas.addEventListener('pointerdown', (event) => {
-  if (!event.isPrimary || event.button !== 0) return;
+  if (mode !== 'card' || !event.isPrimary || event.button !== 0) return;
+  suppressClick = false;
   pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener('pointermove', (event) => {
-  if (!voiceFinished || event.pointerId !== pointer?.id) return;
+  if (event.pointerId !== pointer?.id) return;
   const dx = event.clientX - pointer.x;
   const dy = event.clientY - pointer.y;
   if (!pointer.moved && Math.hypot(dx, dy) < 6) return;
+  suppressClick = true;
   pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: true };
   canvas.classList.add('dragging');
   scene.rotate(dx, dy);
 });
 function releasePointer(event) {
   if (event.pointerId !== pointer?.id) return;
-  const tap = event.type === 'pointerup' && !pointer.moved;
   pointer = undefined;
   canvas.classList.remove('dragging');
-  if (!tap) return;
-  if (!audioStarted || (!voiceFinished && !playing)) {
-    startAudio();
-    return;
-  }
-  if (voiceFinished) setScattered(!scattered);
 }
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, releasePointer);
-function updateScenePause() { scene.setPaused(document.hidden || motion.matches); }
-document.addEventListener('visibilitychange', updateScenePause);
-motion.addEventListener('change', updateScenePause);
-updateScenePause();
+canvas.addEventListener('click', () => {
+  if (!suppressClick) toggleParticles();
+  suppressClick = false;
+});
+function updateScenePause() { scene.setPaused(document.hidden || mode === 'galaxy' || mode === 'welcome' || (motion.matches && mode !== 'intro')); }
+document.addEventListener('visibilitychange', () => {
+  updateScenePause();
+  previousFrame = 0;
+  if (document.hidden && drawRequest) {
+    cancelAnimationFrame(drawRequest);
+    drawRequest = 0;
+  }
+  queue();
+});
+motion.addEventListener('change', () => {
+  updateScenePause();
+  if (motion.matches && mode === 'intro') showCard();
+  previousFrame = 0;
+  paint();
+  queue();
+});
+window.addEventListener('resize', () => {
+  cinema.resize();
+  letter.resize();
+  requestAnimationFrame(paint);
+});
 
 let controller;
 let gestureControl;
@@ -211,28 +349,30 @@ function closeCamera(message = '', failed = false) {
   preview.hidden = true;
   camera.removeAttribute('aria-busy');
   camera.setAttribute('aria-pressed', 'false');
-  camera.setAttribute('aria-label', 'Enable hand gestures');
+  camera.querySelector('b').textContent = '开启手势';
   camera.setAttribute('aria-invalid', String(failed));
   status.textContent = message;
 }
 
 camera.addEventListener('click', async () => {
   if (controller) return closeCamera();
-  if (!voiceFinished) return;
+  if (!cameraAvailable || !voiceFinished) return;
+  if (mode !== 'card') showCard();
+  toggleOptions(false);
   const attempt = new AbortController();
   controller = attempt;
   camera.setAttribute('aria-busy', 'true');
   camera.removeAttribute('aria-invalid');
-  camera.setAttribute('aria-label', 'Cancel camera startup');
-  status.textContent = 'Starting hand gestures. Allow camera access if asked.';
+  camera.querySelector('b').textContent = '取消启动手势';
+  status.textContent = '正在打开手势识别，请按浏览器提示授权摄像头。';
   try {
     const { createGestureControl } = await import('./gestures.js');
     if (controller !== attempt) return;
     const control = await createGestureControl({
       video: preview,
       signal: attempt.signal,
-      onOpen: () => setScattered(true),
-      onFist: () => setScattered(false),
+      onOpen: () => setScattered(true, { interactive: true }),
+      onFist: () => setScattered(false, { interactive: true }),
       onRotate: (x, y) => scene.rotate(x, y),
       onStatus: (state) => {
         if (controller !== attempt) return;
@@ -240,19 +380,25 @@ camera.addEventListener('click', async () => {
           preview.hidden = false;
           camera.removeAttribute('aria-busy');
           camera.setAttribute('aria-pressed', 'true');
-          camera.setAttribute('aria-label', 'Disable hand gestures');
-          status.textContent = 'Hand gestures on. Open your palm to scatter, make a fist to gather.';
+          camera.querySelector('b').textContent = '关闭手势';
+          status.textContent = '手势已开启。张开手掌散开粒子，握拳聚拢。';
         }
-        if (state === 'ended' || state === 'error') closeCamera('Hand gestures stopped. You can still tap or drag the tree.', true);
+        if (state === 'ended' || state === 'error') closeCamera('手势识别已停止，仍可点击或拖动圣诞树。', true);
       },
     });
     if (controller === attempt) gestureControl = control;
     else control.stop();
   } catch {
-    if (controller === attempt) closeCamera('Camera permission or gesture tracking is unavailable. You can still tap or drag the tree.', true);
+    if (controller === attempt) closeCamera('无法启动手势识别，仍可点击或拖动圣诞树。', true);
   }
 });
 window.addEventListener('pagehide', () => {
   pauseAudio();
   closeCamera();
 });
+if (new URLSearchParams(location.search).get('view') === 'card') showCard();
+else {
+  updateScenePause();
+  paint();
+}
+})();

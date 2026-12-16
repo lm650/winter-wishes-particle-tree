@@ -1,9 +1,10 @@
+// Keep the preview usable when index.html is opened directly from disk.
+window.ChristmasScene = (() => {
 const TAU = Math.PI * 2;
-const TA = Math.PI / 5;
 const MIN_PITCH = -0.36;
 const MAX_PITCH = 0.56;
-const DEFAULT_PITCH = 0.15;
-const GATHER_SECONDS = 4.65;
+const DEFAULT_PITCH = 0.22;
+const GATHER_SECONDS = 5.2;
 const SCATTER_SECONDS = 1.65;
 const STRIDE = 10;
 const KIND = { leaf: 0, glitter: 1, ribbon: 2, ornament: 3, star: 4, flare: 5, ground: 6, snow: 7, halo: 8, bloom: 9, glint: 10, reflection: 11 };
@@ -11,6 +12,7 @@ const THEMES = {
   gold: ['278252', 'b4c986', 'e1902d', 'ffd17f', 'fff1c0'],
   ice: ['226d88', '8bcfcf', '46a8e0', '87dfff', 'e1fcff'],
   rose: ['7c3e5b', 'd895aa', 'd65e80', 'ffadbf', 'ffe4e5'],
+  twilight: ['9b3a72', 'e79ac6', 'a84085', 'f3c8b2', 'fff3db'],
 };
 const palette = (theme) => (THEMES[theme] || THEMES.gold).map((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -30,7 +32,7 @@ function makePoints() {
   const random = seededRandom(12252026);
   const range = (min, max) => mix(min, max, random());
   const jitter = () => (random() + random() + random() - 1.5) * .8;
-  const radial = (t) => 2.08 * Math.pow(1 - t, 1.07) + 0.035;
+  const radial = (t) => 1.94 * Math.pow(1 - t, 1.07) + 0.035;
   const pitch = (t, a) => (t * 7.7 + Math.sin(a * 5 + t * 8) * .095 + 1) % 1;
 
   function add(x, y, z, size, kind, tone, alpha) {
@@ -46,24 +48,30 @@ function makePoints() {
   }
 
   // Dense tapered needles form overlapping boughs around the full tree.
-  for (let i = 0; i < 10600; i++) {
-    const t = Math.pow(random(), 1.32);
+  for (let i = 0; i < 35000; i++) {
+    const t = Math.pow(random(), 1.15);
     const y = mix(-2.14, 2.63, t);
     const a = random() * TAU;
     const level = pitch(t, a);
-    const bough = 0.80 + 0.24 * Math.pow(1 - level, .72) + .055 * Math.sin(a * 7 + t * 20) + .028 * Math.sin(a * 13 + t * 9);
-    const radius = radial(t) * bough * Math.pow(random(), .29);
-    const size = range(1.35, 2.95) * (i % 13 === 0 ? 1.47 : 1);
+    const bough = .78 + .29 * Math.pow(1 - level, .52) + .067 * Math.sin(a * 7 + t * 20) + .037 * Math.sin(a * 13 + t * 9);
+    const radius = radial(t) * bough * Math.pow(random(), .22);
+    const size = range(.93, 2.25) * (i % 23 === 0 ? 1.44 : 1);
     const tone = Math.pow(random(), 1.8);
-    add(radius * Math.cos(a), y + jitter() * .080, radius * Math.sin(a), size, KIND.leaf, tone, range(.23, .77));
+    add(radius * Math.cos(a), y + jitter() * .145, radius * Math.sin(a), size, KIND.leaf, tone, range(.24, .73));
   }
-  for (let i = 0; i < 1580; i++) {
+  for (let i = 0; i < 4100; i++) {
     const t = Math.pow(random(), 1.3);
     const y = mix(-2.12, 2.60, t);
     const a = random() * TAU;
     const level = pitch(t, a);
     const radius = radial(t) * (0.81 + .23 * (1 - level) + .06 * Math.sin(a * 7 + t * 20)) * range(.88, 1.13);
-    add(radius * Math.cos(a), y + jitter() * .10, radius * Math.sin(a), range(1.10, 3.50), KIND.glitter, random(), range(.27, .85));
+    add(radius * Math.cos(a), y + jitter() * .17, radius * Math.sin(a), range(.75, 2.32), KIND.glitter, random(), range(.24, .65));
+  }
+  for (let i = 0; i < 6200; i++) {
+    const t = Math.pow(random(), 1.21);
+    const a = t * TAU * 8.2 + .44 + jitter() * 2.2;
+    const r = radial(t) * range(.60, 1.02);
+    add(r * Math.cos(a), mix(-2.12, 2.54, t) + jitter() * .19, r * Math.sin(a), range(.72, 2.27), KIND.glitter, random() ** 1.8, range(.13, .54));
   }
   for (let i = 0; i < 580; i++) {
     const a = random() * TAU;
@@ -73,48 +81,32 @@ function makePoints() {
   }
 
   // A long garland made of a bright filament and a wider bed of flecks.
-  for (let i = 0; i < 2130; i++) {
-    const t = i < 1130 ? (i + random()) / 1130 : range(0, 1);
-    const a = t * TAU * 3.64 + 0.52;
+  for (let i = 0; i < 2980; i++) {
+    const t = i < 1680 ? (i + random()) / 1680 : range(0, 1);
+    const a = t * TAU * 5.30 + 0.52;
     const r = radial(t) * 1.034 + .045;
-    const dust = i < 1130 ? .018 : .14;
+    const dust = i < 1680 ? .013 : .15;
     const spread = r + jitter() * dust;
     const y = mix(-2.04, 2.45, t) + .038 * Math.sin(t * TAU * 5.1) + jitter() * dust;
-    add(spread * Math.cos(a), y, spread * Math.sin(a), i < 1130 ? range(1.4, 3.80) : range(1.15, 2.95), KIND.ribbon, random(), i < 1130 ? range(.46, .90) : range(.12, .57));
+    const light = .46 + .54 * Math.pow(.5 + .5 * Math.sin(42 * t + 2.15), 5);
+    add(spread * Math.cos(a), y, spread * Math.sin(a), i < 1680 ? range(1.12, 2.74) : range(.8, 2.1), KIND.ribbon, random(), light * (i < 1680 ? range(.53, .94) : range(.12, .55)));
   }
 
-  for (let i = 0; i < 108; i++) {
+  for (let i = 0; i < 48; i++) {
     const t = range(.025, .93);
     const a = i * 2.39996 + jitter() * .34;
     const y = mix(-2.06, 2.55, t);
     const r = radial(t) * range(.88, 1.04);
     const x = r * Math.cos(a), z = r * Math.sin(a);
     const tone = random();
-    add(x, y, z, range(4.8, 12.7), KIND.ornament, tone, range(.68, .97));
+    add(x, y, z, range(2.8, 6.7), KIND.ornament, tone, range(.38, .78));
     if (i % 8 === 0) add(x, y, z, range(13, 22), KIND.flare, tone, range(.27, .52));
   }
 
-  // The five-point star is modeled in 3D and faces the viewer.
-  const starPoints = Array.from({ length: 10 }, (_, i) => {
-    const a = i * TA + Math.PI * .5;
-    const r = i % 2 ? .164 : .438;
-    return [Math.cos(a) * r, Math.sin(a) * r];
-  });
-  for (let i = 0; i < 620; i++) {
-    const edge = Math.floor(random() * 10);
-    const a = starPoints[edge], b = starPoints[(edge + 1) % 10];
-    const along = random();
-    const fill = i < 360 ? range(.95, 1.053) : Math.pow(random(), .55);
-    const x = mix(a[0], b[0], along) * fill;
-    const y = mix(a[1], b[1], along) * fill;
-    add(x + jitter() * .013, 2.83 + y + jitter() * .013, jitter() * .051 + .31, range(1.6, 3.82), KIND.star, random(), range(.26, .87));
-  }
-  add(0, 2.865, .34, 88, KIND.flare, .94, .90);
-  add(0, 2.865, .35, 46, KIND.ornament, 1, .48);
   for (let i = 0; i < 145; i++) {
     const a = random() * TAU;
-    const r = range(.10, .65);
-    add(Math.cos(a) * r, 2.83 + Math.sin(a) * r, jitter() * .4 + .27, range(1.1, 2.65), KIND.star, random(), range(.09, .44));
+    const r = range(.06, .3);
+    add(Math.cos(a) * r, 2.76 + Math.sin(a) * r, jitter() * .4 + .12, range(.85, 1.85), KIND.star, random(), range(.09, .38));
   }
 
   for (let i = 0; i < 730; i++) {
@@ -134,19 +126,16 @@ function makePoints() {
   }
 
   // A soft aureole supports the star without filling the silhouette behind it.
-  add(0, 2.865, .34, 294, KIND.bloom, .14, .66);
-  add(0, 2.865, .34, 166, KIND.bloom, .56, .83);
-  add(0, 2.865, .34, 126, KIND.flare, .87, .60);
-  add(0, 2.865, .34, 18, KIND.ornament, 1, .78);
+  add(0, 2.865, .34, 140, KIND.bloom, .14, .32);
 
   // Shore the golden thread up with discrete lights so the halo never looks solid.
   for (let i = 0; i < 65; i++) {
     const t = (i + .36) / 72;
-    const a = t * TAU * 3.64 + .52;
+    const a = t * TAU * 5.30 + .52;
     const r = radial(t) * 1.034 + .056;
     const y = mix(-2.04, 2.45, t) + .038 * Math.sin(t * TAU * 5.1);
-    add(r * Math.cos(a), y, r * Math.sin(a), range(6.1, 14.8), KIND.ornament, range(.53, .97), range(.36, .77));
-    if (i % 4 === 0) add(r * Math.cos(a), y, r * Math.sin(a), range(10, 24), KIND.glint, random(), range(.57, .85));
+    add(r * Math.cos(a), y, r * Math.sin(a), range(3.5, 7.2), KIND.ornament, range(.53, .97), range(.35, .66));
+    if (i % 7 === 0) add(r * Math.cos(a), y, r * Math.sin(a), range(7, 16), KIND.glint, random(), range(.43, .72));
   }
   for (let i = 0; i < 27; i++) {
     const t = range(.075, .84);
@@ -174,7 +163,7 @@ uniform vec2 u_camera;
 uniform float u_time;
 uniform float u_burst;
 uniform float u_scale;
-uniform float u_offset;
+uniform vec2 u_offset;
 uniform float u_dpr;
 uniform float u_maxSize;
 varying vec4 v_data;
@@ -197,7 +186,7 @@ void main() {
     float flight = 1.0 - smoothstep(star ? .69 : stagger, star ? .98 : finish, 1.0 - u_burst);
     if (flight > 0.0) {
       vec3 destination = a_burst + vec3(sin(u_time * .49 + phase), cos(u_time * .51 + phase), sin(u_time * .44 + phase)) * 0.14;
-      destination.y = destination.y * .68 + sin(destination.x * .66 + destination.z * .38) * .35;
+      destination.y = destination.y * .48 - .95 + sin(destination.x * .66 + destination.z * .38) * .54;
       // The cloud turns continuously, but the extra inward spiral vanishes at both ends.
       float curve = sin(flight * 3.14159) * (1.24 + tone * .24);
       float spin = u_time * .16 + curve * (star ? .45 : 1.0);
@@ -215,7 +204,7 @@ void main() {
   float depth = p.y * sin(u_camera.y) + p.z * cos(u_camera.y);
   float ry = p.y * cos(u_camera.y) - p.z * sin(u_camera.y);
   float perspective = 10.5 / (10.5 - depth);
-  vec2 viewportPosition = (vec2(p.x, ry - .20) * perspective * u_scale - vec2(0.0, u_offset)) / u_viewport;
+  vec2 viewportPosition = (vec2(p.x, ry - .20) * perspective * u_scale + u_offset) / u_viewport;
   gl_Position = vec4(viewportPosition * 2.0, 0.0, 1.0);
   float projectedSize = kind >= 8.0 && kind != 10.0 ? a_details.x * clamp(u_scale / 88.0, .58, 1.31) : a_details.x;
   gl_PointSize = clamp(projectedSize * u_dpr * perspective, 1.0, u_maxSize);
@@ -225,7 +214,7 @@ void main() {
     float key = smoothstep(-1.62, 1.75, -.68 * p.x + .74 * p.z + .19 * p.y);
     depthLight *= .79 + .34 * key;
   }
-  if (kind == 2.0) depthLight = 0.23 + 0.94 * smoothstep(-0.73, 1.14, depth);
+  if (kind == 2.0) depthLight = 0.38 + 0.91 * smoothstep(-0.73, 1.14, depth);
   if (kind == 6.0) depthLight *= 1.0 - u_burst * .53;
   if (kind == 8.0 || kind == 11.0) depthLight *= 1.0 - u_burst * .81;
   if (star && kind != 4.0) depthLight *= smoothstep(.86, 1.0, 1.0 - u_burst);
@@ -253,10 +242,10 @@ void main() {
   vec3 ink = mix(u_colors[0], u_colors[1], seed * .94);
   float a = (1.0 - smoothstep(0.06, .92, radius)) * 0.84;
   if (kind == 1.0) {
-    ink = mix(u_colors[1], u_colors[3], smoothstep(.40, .95, seed));
+    ink = mix(u_colors[0], u_colors[1], smoothstep(.17, .95, seed));
     a = 1.0 - smoothstep(0.11, .89, radius);
   } else if (kind == 2.0) {
-    ink = mix(u_colors[2], u_colors[4], seed * .88);
+    ink = mix(u_colors[3], u_colors[4], seed * .82);
     a = 1.08 - smoothstep(0.065, .90, radius) * 1.08;
   } else if (kind == 3.0) {
     ink = mix(mix(u_colors[2], u_colors[3], seed), u_colors[4], .85 * (1.0 - smoothstep(0.04, .37, radius)));
@@ -356,7 +345,7 @@ function underlighting(gl) {
       gl.enableVertexAttribArray(pos);
       gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
       gl.uniform4f(u.top, x / s.width, 1 - y / s.height, s.scale * 1.88 / s.width, s.scale * 1.74 / s.height);
-      gl.uniform4f(u.ground, .5, 1 - g / s.height, s.scale * 3.82 / s.width, s.scale * .49 / s.height);
+      gl.uniform4f(u.ground, x / s.width, 1 - g / s.height, s.scale * 3.82 / s.width, s.scale * .49 / s.height);
       gl.uniform3fv(u.a, s.colors[2]);
       gl.uniform3fv(u.b, s.colors[3]);
       gl.uniform1f(u.fade, Math.max(0, 1 - 1.18 * s.burst));
@@ -379,7 +368,7 @@ function projectCenter(s, z, y) {
   const depth = y * sine + z * cosine;
   const ry = y * cosine - z * sine;
   const f = 10.5 / (10.5 - depth);
-  return [s.width * .5, s.height * .5 - (ry - .20) * f * s.scale + s.offset];
+  return [s.width * .5 + s.shift, s.height * .5 - (ry - .20) * f * s.scale + s.offset];
 }
 
 function canvasUnderlighting(ctx, s) {
@@ -387,7 +376,7 @@ function canvasUnderlighting(ctx, s) {
   if (!strength) return;
   const ellipse = (y, xRadius, yRadius, color, alpha) => {
     ctx.save();
-    ctx.translate(s.width * .5, y);
+    ctx.translate(s.width * .5 + s.shift, y);
     ctx.scale(xRadius * s.scale, yRadius * s.scale);
     const fill = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
     fill.addColorStop(0, `rgba(${color},${alpha * strength})`);
@@ -460,7 +449,7 @@ function webglRenderer(gl, points) {
       gl.uniform1f(uniforms.time, s.time);
       gl.uniform1f(uniforms.burst, s.burst);
       gl.uniform1f(uniforms.scale, s.scale);
-      gl.uniform1f(uniforms.offset, s.offset);
+      gl.uniform2f(uniforms.offset, s.shift, -s.offset);
       gl.uniform1f(uniforms.dpr, s.dpr);
       for (let i = 0; i < 5; i++) bg.set(s.colors[i], i * 3);
       gl.uniform3fv(uniforms.colors, bg);
@@ -483,7 +472,7 @@ function canvasRenderer(ctx, points) {
     if (atlas.has(key)) return atlas.get(key);
     const t = index / (variants - 1);
     const [low, high] = [
-      [0, 1], [1, 3], [2, 4], [2, 4], [3, 4], [3, 4], [2, 3], [1, 4], [2, 3], [2, 4], [3, 4], [2, 4],
+      [0, 1], [0, 1], [3, 4], [2, 4], [3, 4], [3, 4], [2, 3], [1, 4], [2, 3], [2, 4], [3, 4], [2, 4],
     ][kind];
     const rgb = colors[low].map((v, i) => Math.round(mix(v, colors[high][i], t) * 255)).join(',');
     const size = [KIND.flare, KIND.halo, KIND.bloom].includes(kind) ? 96 : 24;
@@ -552,7 +541,7 @@ function canvasRenderer(ctx, points) {
             const curve = Math.sin(t * Math.PI) * (1.24 + tone * .24);
             const spin = s.time * .16 + curve * (star ? .45 : 1);
             const cloudY = (points[i + 4] + Math.cos(s.time * .51 + phase) * .14) * .68 +
-              Math.sin(cloudX * .66 + cloudZ * .38) * .35 + curve * (tone - .4) * .30;
+              Math.sin(cloudX * .66 + cloudZ * .38) * .54 + curve * (tone - .4) * .30 - .95;
             x = mix(x, Math.cos(spin) * cloudX - Math.sin(spin) * cloudZ, t);
             y = mix(y, cloudY, t);
             z = mix(z, Math.sin(spin) * cloudX + Math.cos(spin) * cloudZ, t);
@@ -566,13 +555,13 @@ function canvasRenderer(ctx, points) {
         const depth = y * sp + z * cp;
         const ry = y * cp - z * sp;
         const perspective = 10.5 / (10.5 - depth);
-        const dx = s.width * .5 + x * perspective * s.scale;
+        const dx = s.width * .5 + s.shift + x * perspective * s.scale;
         const dy = s.height * .5 - (ry - .20) * perspective * s.scale + s.offset;
         if (dx < -100 || dx > s.width + 100 || dy < -100 || dy > s.height + 100) continue;
         const size = points[i + 6] * perspective * (kind < KIND.ribbon ? 1.25 : kind >= KIND.halo && kind !== KIND.glint ? clamp(s.scale / 88, .58, 1.31) : 1);
         const blink = .86 + .14 * Math.sin(phase + s.time * (1.2 + tone * 1.9));
         let light = clamp(.87 + depth * .16, .41, 1.14);
-        if (kind === KIND.ribbon) light = .23 + .94 * clamp((depth + .73) / 1.87, 0, 1);
+        if (kind === KIND.ribbon) light = .38 + .91 * clamp((depth + .73) / 1.87, 0, 1);
         if (kind === KIND.ground || kind === KIND.halo || kind === KIND.reflection) light *= 1 - s.burst * .72;
         if (star && kind !== KIND.star) {
           const glow = clamp((.14 - s.burst) / .14, 0, 1);
@@ -589,7 +578,7 @@ function canvasRenderer(ctx, points) {
 }
 
 /** Attach the particle sculpture to an existing canvas. Pointer/keyboard controls live in the page. */
-export function createScene(canvas, { reducedMotion = false, initialScattered = false, immersive = true } = {}) {
+function createScene(canvas, { reducedMotion = false, initialScattered = false } = {}) {
   const points = makePoints();
   const attrs = { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power', premultipliedAlpha: true };
   const gl = canvas.getContext('webgl', attrs);
@@ -599,7 +588,9 @@ export function createScene(canvas, { reducedMotion = false, initialScattered = 
     if (ctx) renderer = canvasRenderer(ctx, points);
   }
   let goal = initialScattered ? 1 : 0;
-  const state = { width: 0, height: 0, dpr: 1, scale: 1, offset: 0, time: 0, burst: goal, yaw: -.27, pitch: DEFAULT_PITCH, colors: palette('gold'), theme: 'gold' };
+  let transitionSeconds = goal ? SCATTER_SECONDS : GATHER_SECONDS;
+  const state = { width: 0, height: 0, dpr: 1, scale: 1, shift: 0, offset: 0, time: 0, burst: goal, yaw: -.27, pitch: DEFAULT_PITCH, colors: palette('twilight'), theme: 'twilight' };
+  let composition = 0;
   let paused = false;
   let destroyed = false;
   let angle = state.yaw;
@@ -608,6 +599,14 @@ export function createScene(canvas, { reducedMotion = false, initialScattered = 
   let previous = 0;
   let turnHold = 0;
 
+  function layout() {
+    const { width, height } = state;
+    const portrait = width < height * 1.08;
+    state.scale = portrait ? Math.min(height * mix(.119, .083, composition), width * .185) : Math.min(height * .126, width * .143);
+    state.offset = height * (portrait ? mix(.010, -.137, composition) : .025);
+    state.shift = portrait ? 0 : -width * .077 * composition;
+  }
+
   function measure() {
     const { width, height } = canvas.getBoundingClientRect();
     if (width < 2 || height < 2) return false;
@@ -615,8 +614,7 @@ export function createScene(canvas, { reducedMotion = false, initialScattered = 
     state.width = width;
     state.height = height;
     state.dpr = dpr;
-    state.scale = immersive ? Math.min(height * .105, width * .194) : Math.min(height * .129, width * .187);
-    state.offset = immersive ? height * .055 : 0;
+    layout();
     if (canvas.width !== Math.round(width * dpr)) canvas.width = Math.round(width * dpr);
     if (canvas.height !== Math.round(height * dpr)) canvas.height = Math.round(height * dpr);
     return true;
@@ -641,8 +639,8 @@ export function createScene(canvas, { reducedMotion = false, initialScattered = 
     const ease = 1 - Math.exp(-8.5 * dt);
     state.yaw += (angle - state.yaw) * ease;
     state.pitch += (pitch - state.pitch) * ease;
-    if (goal < state.burst) state.burst = Math.max(goal, state.burst - elapsed / GATHER_SECONDS);
-    if (goal > state.burst) state.burst = Math.min(goal, state.burst + elapsed / SCATTER_SECONDS);
+    if (goal < state.burst) state.burst = Math.max(goal, state.burst - elapsed / transitionSeconds);
+    if (goal > state.burst) state.burst = Math.min(goal, state.burst + elapsed / transitionSeconds);
     draw();
     queue();
   }
@@ -685,7 +683,16 @@ export function createScene(canvas, { reducedMotion = false, initialScattered = 
   resize();
 
   return {
-    setScattered(value) { goal = value ? 1 : 0; refresh(); },
+    setScattered(value, { immediate = false, interactive = false } = {}) {
+      goal = value ? 1 : 0;
+      transitionSeconds = value ? (interactive ? .85 : SCATTER_SECONDS) : (interactive ? 1.55 : GATHER_SECONDS);
+      if (immediate) state.burst = goal;
+      refresh();
+    },
+    compose(value) { composition = value; layout(); if (paused || reducedMotion) draw(); },
+    getLights() {
+      return { apex: projectCenter(state, .34, 2.865), floor: projectCenter(state, .22, -2.27), formed: 1 - state.burst };
+    },
     setTheme(value) {
       state.theme = Object.hasOwn(THEMES, value) ? value : 'gold';
       state.colors = palette(state.theme);
@@ -722,3 +729,5 @@ export function createScene(canvas, { reducedMotion = false, initialScattered = 
     },
   };
 }
+return { createScene };
+})();
