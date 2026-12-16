@@ -1,4 +1,5 @@
-import { createScene } from './scene.js?v=night';
+import { createScene } from './scene.js?v=starlight';
+import { createSky } from './sky.js';
 
 const el = (id) => document.getElementById(id);
 const night = el('night');
@@ -12,6 +13,7 @@ const preview = el('camera-preview');
 const status = el('interaction-status');
 const hasVoice = Boolean(voice.getAttribute('src'));
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
+createSky(el('sky-canvas'));
 const scene = createScene(canvas, { initialScattered: hasVoice });
 let scattered = hasVoice;
 let voiceFinished = !hasVoice;

@@ -7,8 +7,8 @@
   <meta name="description" content="A Christmas night in a forest of starlight.">
   <title>Merry Christmas</title>
   <link rel="icon" href="./star.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=night">
-  <script type="module" src="./main.js?v=night"></script>
+  <link rel="stylesheet" href="./style.css?v=starlight">
+  <script type="module" src="./main.js?v=starlight"></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="sprites" aria-hidden="true">
@@ -20,10 +20,12 @@
   <main class="night" id="night">
     <div class="sky" aria-hidden="true"></div>
     <div class="horizon" aria-hidden="true"></div>
+    <canvas id="sky-canvas" aria-hidden="true"></canvas>
+    <div class="light-wash" aria-hidden="true"></div>
     <canvas id="particle-canvas" aria-label="Interactive Christmas tree"></canvas>
     <div class="near-snow" id="near-snow" aria-hidden="true"></div>
     <div class="vignette" aria-hidden="true"></div>
-    <h1><em>Merry</em> Christmas</h1>
+    <h1>Merry Christmas</h1>
     <div class="controls" role="group" aria-label="Christmas experience controls">
       <button id="play" type="button" aria-label="Play Christmas music" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-play"/></svg></button>
       <button id="replay" type="button" aria-label="Replay voice greeting" hidden><svg aria-hidden="true"><use href="#icon-replay"/></svg></button>

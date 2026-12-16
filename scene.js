@@ -1,12 +1,10 @@
-import { makeSculpture } from './sculpture.js';
-
 const TAU = Math.PI * 2;
 const TA = Math.PI / 5;
 const MIN_PITCH = -0.36;
 const MAX_PITCH = 0.56;
 const DEFAULT_PITCH = 0.15;
 const STRIDE = 10;
-const KIND = { leaf: 0, glitter: 1, ribbon: 2, ornament: 3, star: 4, flare: 5, ground: 6, snow: 7, halo: 8 };
+const KIND = { leaf: 0, glitter: 1, ribbon: 2, ornament: 3, star: 4, flare: 5, ground: 6, snow: 7, halo: 8, bloom: 9, glint: 10, reflection: 11 };
 const THEMES = {
   gold: ['278252', 'b4c986', 'e1902d', 'ffd17f', 'fff1c0'],
   ice: ['226d88', '8bcfcf', '46a8e0', '87dfff', 'e1fcff'],
@@ -132,6 +130,36 @@ function makePoints() {
     const tone = random();
     add(x, y, z, range(1.12, 3.40) + (i % 33 === 0 ? 4.25 : 0), KIND.snow, tone, range(.18, .71));
   }
+
+  // A soft aureole supports the star without filling the silhouette behind it.
+  add(0, 2.865, .34, 294, KIND.bloom, .14, .66);
+  add(0, 2.865, .34, 166, KIND.bloom, .56, .83);
+  add(0, 2.865, .34, 126, KIND.flare, .87, .60);
+  add(0, 2.865, .34, 18, KIND.ornament, 1, .78);
+
+  // Shore the golden thread up with discrete lights so the halo never looks solid.
+  for (let i = 0; i < 65; i++) {
+    const t = (i + .36) / 72;
+    const a = t * TAU * 3.64 + .52;
+    const r = radial(t) * 1.034 + .056;
+    const y = mix(-2.04, 2.45, t) + .038 * Math.sin(t * TAU * 5.1);
+    add(r * Math.cos(a), y, r * Math.sin(a), range(6.1, 14.8), KIND.ornament, range(.53, .97), range(.36, .77));
+    if (i % 4 === 0) add(r * Math.cos(a), y, r * Math.sin(a), range(10, 24), KIND.glint, random(), range(.57, .85));
+  }
+  for (let i = 0; i < 27; i++) {
+    const t = range(.075, .84);
+    const a = i * 2.39996 + jitter() * .53;
+    const r = radial(t) * range(.82, 1.21);
+    add(r * Math.cos(a), mix(-2.18, 2.41, t), r * Math.sin(a), range(12, 23), KIND.glint, random(), range(.32, .63));
+  }
+  // Small warm reflections break into separate flecks rather than a flat floor disk.
+  for (let i = 0; i < 224; i++) {
+    const a = range(0, TAU);
+    const r = 2.68 * Math.pow(random(), .72) + .19;
+    add(r * Math.cos(a), -2.75 + jitter() * .04, r * Math.sin(a), range(3, 11), KIND.reflection, random(), range(.16, .49));
+  }
+  add(.14, -2.82, .49, 335, KIND.halo, .31, .71);
+  add(-.32, -2.81, .30, 231, KIND.halo, .69, .55);
   return new Float32Array(data);
 }
 
@@ -142,7 +170,7 @@ attribute vec4 a_details;
 uniform vec2 u_viewport;
 uniform vec2 u_camera;
 uniform float u_time;
-uniform mediump float u_burst;
+uniform float u_burst;
 uniform float u_scale;
 uniform float u_offset;
 uniform float u_dpr;
@@ -155,16 +183,17 @@ void main() {
   float tone = a_details.z;
   float phase = a_pos.x * 9.59 + a_pos.y * 5.12 + a_pos.z * 8.36;
   vec3 p = a_pos;
+  bool star = kind == 4.0 || kind == 9.0 || (kind == 5.0 || kind == 3.0) && a_pos.y > 2.65;
   if (kind == 7.0) {
     p.y = mod(p.y + 3.75 - u_time * (0.073 + tone * 0.23), 7.5) - 3.75;
     p.x += sin(u_time * 0.34 + phase) * (0.22 + tone * 0.13);
     p.z += cos(u_time * 0.21 + phase) * 0.16;
-  } else if (kind < 6.0) {
+  } else if (kind < 6.0 || kind == 9.0 || kind == 10.0) {
     vec3 destination = a_burst + vec3(sin(u_time * .49 + phase), cos(u_time * .51 + phase), sin(u_time * .44 + phase)) * 0.14;
     float stagger = clamp(tone * 0.17 + 0.04, 0.0, 0.2);
     float flight = smoothstep(stagger, 1.0, u_burst);
     p = mix(p, destination, flight);
-    if (kind == 4.0 || kind == 5.0 && a_pos.y > 2.65 || kind == 3.0 && a_pos.y > 2.65) {
+    if (star) {
       float y = u_camera.x * flight;
       p.xz = vec2(cos(y)*p.x - sin(y)*p.z, sin(y)*p.x + cos(y)*p.z);
     } else {
@@ -175,14 +204,23 @@ void main() {
   float ry = p.y * cos(u_camera.y) - p.z * sin(u_camera.y);
   float perspective = 10.5 / (10.5 - depth);
   vec2 viewportPosition = (vec2(p.x, ry - .20) * perspective * u_scale - vec2(0.0, u_offset)) / u_viewport;
-  float z = kind == 8.0 ? .55 : kind >= 4.0 && a_pos.y > 2.54 ? -.37 : -depth * .084;
-  gl_Position = vec4(viewportPosition * 2.0, z, 1.0);
-  gl_PointSize = clamp(a_details.x * u_dpr * perspective, 1.0, u_maxSize);
+  gl_Position = vec4(viewportPosition * 2.0, 0.0, 1.0);
+  float projectedSize = kind >= 8.0 && kind != 10.0 ? a_details.x * clamp(u_scale / 88.0, .58, 1.31) : a_details.x;
+  gl_PointSize = clamp(projectedSize * u_dpr * perspective, 1.0, u_maxSize);
   float blink = 0.86 + 0.14 * sin(phase + u_time * (1.2 + tone * 1.9));
   float depthLight = clamp(0.87 + depth * 0.16, 0.41, 1.14);
-  if (kind == 2.0) depthLight = 0.30 + 0.74 * smoothstep(-0.63, 1.16, depth);
+  if (kind == 0.0 || kind == 1.0) {
+    float key = smoothstep(-1.62, 1.75, -.68 * p.x + .74 * p.z + .19 * p.y);
+    depthLight *= .79 + .34 * key;
+  }
+  if (kind == 2.0) depthLight = 0.23 + 0.94 * smoothstep(-0.73, 1.14, depth);
   if (kind == 6.0) depthLight *= 1.0 - u_burst * .53;
-  if (kind == 8.0) depthLight *= 1.0 - u_burst * .65;
+  if (kind == 8.0 || kind == 11.0) depthLight *= 1.0 - u_burst * .81;
+  if (kind == 9.0) depthLight *= 1.0 - smoothstep(.03, .83, u_burst);
+  if (kind == 10.0) {
+    float twinkle = max(0.0, sin(u_time * (1.2 + tone * 2.2) + phase + tone * 18.0));
+    depthLight *= (.11 + .90 * twinkle * twinkle * twinkle) * (.42 + .58 * smoothstep(-1.08, .92,depth));
+  }
   if (kind == 0.0 && u_burst > 0.0) depthLight += u_burst * .08;
   v_data = a_details;
   v_light = blink * depthLight;
@@ -192,7 +230,6 @@ void main() {
 const fragmentSource = `
 precision mediump float;
 uniform vec3 u_colors[5];
-uniform mediump float u_burst;
 varying vec4 v_data;
 varying float v_light;
 
@@ -208,7 +245,7 @@ void main() {
     a = 1.0 - smoothstep(0.11, .89, radius);
   } else if (kind == 2.0) {
     ink = mix(u_colors[2], u_colors[4], seed * .88);
-    a = 1.0 - smoothstep(0.06, .87, radius);
+    a = 1.08 - smoothstep(0.065, .90, radius) * 1.08;
   } else if (kind == 3.0) {
     ink = mix(mix(u_colors[2], u_colors[3], seed), u_colors[4], .85 * (1.0 - smoothstep(0.04, .37, radius)));
     a = .82 * exp(-radius * radius * 18.0) + .26 * exp(-radius * radius * 4.5) * (1.0 - smoothstep(.61, 1., radius));
@@ -230,16 +267,131 @@ void main() {
     a = .72 * exp(-radius * radius * 8.0) * (1.0 - smoothstep(.6, 1., radius));
   } else if (kind == 8.0) {
     ink = mix(u_colors[2], u_colors[3], seed);
-    float r = length(vec2(xy.x, xy.y * 5.4));
-    a = exp(-r * r * 3.7) * .105 * (1.0 - smoothstep(.66, 1., r));
+    float r = length(vec2(xy.x, xy.y * 6.9));
+    a = exp(-r * r * 4.1) * .105 * (1.0 - smoothstep(.64, 1., r));
+  } else if (kind == 9.0) {
+    ink = mix(u_colors[2],u_colors[4],seed * .73);
+    a = .148 * exp(-radius * radius * 6.17) * (1.0 - smoothstep(.62, 1., radius));
+  } else if (kind == 10.0) {
+    ink = mix(u_colors[3],u_colors[4],.52 + seed * .42);
+    vec2 wings = abs(xy);
+    float rays = exp(-wings.x * 42.0 - wings.y * 4.8) + exp(-wings.y * 45.0 - wings.x * 5.2);
+    a = (.43 * rays + .32 * exp(-radius * radius * 25.0)) * (1.0 - smoothstep(.55, 1.0, radius));
+  } else if (kind == 11.0) {
+    ink = mix(u_colors[2],u_colors[4],seed * .73);
+    float r = length(vec2(xy.x,xy.y * 3.3));
+    a = .46 * exp(-r * r * 7.4) * (1.0 - smoothstep(.55, 1.0, r));
   }
   a = clamp(a * v_data.w * v_light, 0.0, 1.0);
-  if (kind < 2.0) a *= .25 + .75 * smoothstep(.05,.50,u_burst);
-  if (kind == 4.0) a *= .50 + .50 * smoothstep(.05,.50,u_burst);
   if (a < .003) discard;
   gl_FragColor = vec4(ink * a, a);
 }
 `;
+
+// Built from two soft pools of light and a small contact shadow, this layer works
+// even when the GPU limits individual particle sprites to 64 pixels.
+function underlighting(gl) {
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, `
+    attribute vec2 a_xy;
+    varying mediump vec2 v_xy;
+    void main() { v_xy = a_xy * .5 + .5; gl_Position = vec4(a_xy, 0.0, 1.0); }
+  `], [gl.FRAGMENT_SHADER, `
+    precision mediump float;
+    varying mediump vec2 v_xy;
+    uniform vec4 u_top;
+    uniform vec4 u_ground;
+    uniform vec3 u_a;
+    uniform vec3 u_b;
+    uniform float u_fade;
+    void main() {
+      vec2 air = (v_xy - u_top.xy) / u_top.zw;
+      vec2 floor = (v_xy - u_ground.xy) / u_ground.zw;
+      float star = exp(-min(dot(air, air), 18.0) * 2.7) * .16 * u_fade;
+      float bounce = exp(-min(dot(floor, floor), 18.0) * 2.25) * .145 * u_fade;
+      vec2 core = vec2(floor.x * 2.5, (floor.y + .12) * 2.25);
+      float shadow = exp(-min(dot(core, core), 18.0) * 3.5) * .34 * u_fade;
+      vec3 bounceColor = mix(u_b, u_a, smoothstep(.15, 1.3, abs(floor.x)));
+      float alpha = star + bounce + shadow * (1.0 - bounce);
+      gl_FragColor = vec4(u_a * star + bounceColor * bounce * (1.0 - shadow * .83), alpha);
+    }
+  `]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return null;
+  }
+  const strip = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, strip);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const pos = gl.getAttribLocation(program, 'a_xy');
+  const u = Object.fromEntries(['top', 'ground', 'a', 'b', 'fade'].map((tag) => [tag, gl.getUniformLocation(program, `u_${tag}`)]));
+  return {
+    draw(s) {
+      if (s.burst > .85) return;
+      const [x, y] = projectCenter(s, .34, 2.865);
+      const [, g] = projectCenter(s, .32, -2.76);
+      gl.useProgram(program);
+      // One enabled attribute from the particle pass may point at the strip's
+      // smaller vertex array; isolate this draw from that state.
+      gl.bindBuffer(gl.ARRAY_BUFFER, strip);
+      gl.enableVertexAttribArray(pos);
+      gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+      gl.uniform4f(u.top, x / s.width, 1 - y / s.height, s.scale * 1.88 / s.width, s.scale * 1.74 / s.height);
+      gl.uniform4f(u.ground, .5, 1 - g / s.height, s.scale * 3.82 / s.width, s.scale * .49 / s.height);
+      gl.uniform3fv(u.a, s.colors[2]);
+      gl.uniform3fv(u.b, s.colors[3]);
+      gl.uniform1f(u.fade, Math.max(0, 1 - 1.18 * s.burst));
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      const left = Math.max(0, (x - s.scale * 4.4) * s.dpr);
+      const bottom = Math.max(0, (s.height - g - s.scale * .66) * s.dpr);
+      const width = Math.min(s.width * s.dpr - left, s.scale * 8.8 * s.dpr);
+      const height = Math.min(s.height * s.dpr - bottom, (g - y + s.scale * 2.6) * s.dpr);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(left, bottom, width, height);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.disable(gl.SCISSOR_TEST);
+    },
+    destroy() { gl.deleteBuffer(strip); gl.deleteProgram(program); },
+  };
+}
+
+function projectCenter(s, z, y) {
+  const cosine = Math.cos(s.pitch), sine = Math.sin(s.pitch);
+  const depth = y * sine + z * cosine;
+  const ry = y * cosine - z * sine;
+  const f = 10.5 / (10.5 - depth);
+  return [s.width * .5, s.height * .5 - (ry - .20) * f * s.scale + s.offset];
+}
+
+function canvasUnderlighting(ctx, s) {
+  const strength = Math.max(0, 1 - 1.18 * s.burst);
+  if (!strength) return;
+  const ellipse = (y, xRadius, yRadius, color, alpha) => {
+    ctx.save();
+    ctx.translate(s.width * .5, y);
+    ctx.scale(xRadius * s.scale, yRadius * s.scale);
+    const fill = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    fill.addColorStop(0, `rgba(${color},${alpha * strength})`);
+    fill.addColorStop(.45, `rgba(${color},${alpha * strength * .39})`);
+    fill.addColorStop(1, `rgba(${color},0)`);
+    ctx.fillStyle = fill;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  };
+  const [, apex] = projectCenter(s, .34, 2.865);
+  const [, floor] = projectCenter(s, .32, -2.76);
+  const color = (i) => s.colors[i].map((v) => Math.round(v * 255)).join(',');
+  ellipse(apex, 1.75, 1.6, color(2), .16);
+  ellipse(floor, 3.3, .48, color(3), .15);
+  ellipse(floor + .045 * s.scale, 1.38, .23, '0,0,0', .35);
+}
 
 function webglRenderer(gl, points) {
   const program = gl.createProgram();
@@ -263,29 +415,28 @@ function webglRenderer(gl, points) {
     throw new Error(message || 'Could not create particle shader.');
   }
   const buffer = gl.createBuffer();
+  const lights = underlighting(gl);
+  gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, points, gl.STATIC_DRAW);
   const attrs = [['a_pos', 3, 0], ['a_burst', 3, 3], ['a_details', 4, 6]]
     .map(([name, ...values]) => [gl.getAttribLocation(program, name), ...values]);
   const uniforms = Object.fromEntries(['viewport', 'camera', 'time', 'burst', 'scale', 'offset', 'dpr', 'maxSize', 'colors'].map((key) => [key, gl.getUniformLocation(program, `u_${key}${key === 'colors' ? '[0]' : ''}`)]));
-  const sculpture = makeSculpture(gl);
   gl.clearColor(0, 0, 0, 0);
-  gl.useProgram(program);
+  gl.disable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
   gl.uniform1f(uniforms.maxSize, gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1]);
   const bg = new Float32Array(15);
   return {
     draw(s) {
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-      gl.depthMask(true);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthFunc(gl.LEQUAL);
-      gl.disable(gl.BLEND);
-      sculpture.draw(s);
-      gl.enable(gl.BLEND);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (lights) {
+        for (const [at] of attrs) gl.disableVertexAttribArray(at);
+        lights.draw(s);
+      }
       gl.blendFunc(gl.ONE, gl.ONE);
-      if (s.burst > .22) gl.disable(gl.DEPTH_TEST);
-      gl.depthMask(false);
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       for (const [at, length, position] of attrs) {
@@ -304,90 +455,11 @@ function webglRenderer(gl, points) {
       gl.drawArrays(gl.POINTS, 0, points.length / STRIDE);
     },
     destroy() {
-      sculpture.destroy();
+      lights?.destroy();
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
     },
   };
-}
-
-function paintFallbackSculpture(ctx, s) {
-  const fade = clamp(1 - s.burst / .47, 0, 1);
-  if (fade <= 0) return;
-  const shades = s.theme === 'ice' ? ['#0a2028', '#3c6f72', '#123d4a'] :
-    s.theme === 'rose' ? ['#250f19', '#75445d', '#482837'] : ['#10281d', '#407051', '#1d4936'];
-  ctx.save();
-  ctx.globalAlpha = fade;
-  ctx.translate(s.width * .5, s.height * .5 + s.offset + s.scale * .2);
-  ctx.scale(s.scale, -s.scale);
-  ctx.fillStyle = '#352a1d';
-  ctx.fillRect(-.1, -2.68, .2, .57);
-  const treeFill = ctx.createLinearGradient(-2.1, 0, 2.1, 0);
-  treeFill.addColorStop(0, shades[0]);
-  treeFill.addColorStop(.34, shades[1]);
-  treeFill.addColorStop(.65, shades[2]);
-  treeFill.addColorStop(1, shades[0]);
-  for (let i = 0; i < 20; i++) {
-    const t = i / 20;
-    const y = mix(-2.12, 2.47, t);
-    const r = 2.10 * Math.pow(1 - t, 1.06);
-    ctx.beginPath();
-    ctx.moveTo(0, y + mix(.75, .30, t));
-    ctx.quadraticCurveTo(-r * .30, y + .13, -r, y - .06);
-    for (let j = 0; j <= 12; j++) {
-      const x = mix(-r, r, j / 12);
-      const drop = j % 2 === 0 ? .12 : .02;
-      ctx.lineTo(x, y - drop - .09 * Math.cos(x * 12 + s.yaw + i));
-    }
-    ctx.quadraticCurveTo(r * .39, y + .12, 0, y + mix(.75, .30, t));
-    ctx.fillStyle = treeFill;
-    ctx.fill();
-    ctx.strokeStyle = '#a0b58c25';
-    ctx.lineWidth = .009;
-    ctx.stroke();
-  }
-  for (let i = 0; i < 61; i++) {
-    const t = (i + .5) / 66, a = i * 2.399963 + s.yaw;
-    if (Math.sin(a) < -.06) continue;
-    const x = Math.cos(a) * (2.11 * Math.pow(1 - t, 1.07) + .03);
-    const y = mix(-2.08, 2.34, t) - Math.sin(a) * .10;
-    const r = (.078 + .048 * (.5 + .5 * Math.cos(i * 12.64))) * (1 - t * .49);
-    const bauble = ctx.createRadialGradient(x - r * .32, y + r * .29, 0, x, y, r * 1.05);
-    bauble.addColorStop(0, '#fff3c9');
-    bauble.addColorStop(.28, i % 3 === 0 ? '#c65f61' : '#e2bd6d');
-    bauble.addColorStop(1, i % 3 === 0 ? '#6e283b' : '#79603a');
-    ctx.fillStyle = bauble;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#d5b16c';
-    ctx.fillRect(x - r * .27, y + r * .86, r * .54, r * .25);
-  }
-  const presents = [[-1.42,.62,.54,'#933c49'],[1.39,.51,.53,'#75563c'],[-.62,.65,.46,'#d6b279'],[.63,.56,.58,'#85384b'],[.06,.38,.35,'#316250']];
-  for (const [x,w,h,tint] of presents) {
-    const y = -2.75 + Math.abs(x) * .08;
-    ctx.fillStyle = tint;
-    ctx.fillRect(x - w * .5, y, w, h);
-    ctx.fillStyle = '#100d0b3b';
-    ctx.fillRect(x + w * .26, y, w * .24, h);
-    ctx.fillStyle = '#d8b26a';
-    ctx.fillRect(x - .04, y, .08, h);
-    ctx.fillRect(x - w * .5, y + h - .08, w, .075);
-  }
-  const gold = ctx.createLinearGradient(-.28, 2.70, .25, 3.17);
-  gold.addColorStop(0, '#ad722d');
-  gold.addColorStop(.49, '#ffe09a');
-  gold.addColorStop(.61, '#e5ac60');
-  gold.addColorStop(1, '#fff4ba');
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = i * TA + Math.PI / 2, r = i % 2 ? .164 : .438;
-    ctx.lineTo(Math.cos(a) * r, 2.78 + Math.sin(a) * r);
-  }
-  ctx.closePath();
-  ctx.fillStyle = gold;
-  ctx.fill();
-  ctx.restore();
 }
 
 function canvasRenderer(ctx, points) {
@@ -399,27 +471,28 @@ function canvasRenderer(ctx, points) {
     if (atlas.has(key)) return atlas.get(key);
     const t = index / (variants - 1);
     const [low, high] = [
-      [0, 1], [1, 3], [2, 4], [2, 4], [3, 4], [3, 4], [2, 3], [1, 4], [2, 3],
+      [0, 1], [1, 3], [2, 4], [2, 4], [3, 4], [3, 4], [2, 3], [1, 4], [2, 3], [2, 4], [3, 4], [2, 4],
     ][kind];
     const rgb = colors[low].map((v, i) => Math.round(mix(v, colors[high][i], t) * 255)).join(',');
-    const size = kind === KIND.flare || kind === KIND.halo ? 96 : 24;
+    const size = [KIND.flare, KIND.halo, KIND.bloom].includes(kind) ? 96 : 24;
     const tile = document.createElement('canvas');
     tile.width = tile.height = size;
     const pen = tile.getContext('2d');
     const r = size / 2;
-    if (kind === KIND.halo) {
+    if (kind === KIND.halo || kind === KIND.reflection) {
       pen.translate(0, r * .82);
-      pen.scale(1, .18);
+      pen.scale(1, kind === KIND.halo ? .18 : .32);
     }
     const gradient = pen.createRadialGradient(r, r, 0, r, r, r);
-    const diffuse = kind === KIND.halo || kind === KIND.flare || kind === KIND.ornament;
-    gradient.addColorStop(0, `rgba(${rgb},${kind === KIND.halo ? .25 : 1})`);
-    gradient.addColorStop(.32, `rgba(${rgb},${kind === KIND.halo ? .15 : diffuse ? .46 : .75})`);
-    gradient.addColorStop(.65, `rgba(${rgb},${kind === KIND.halo ? .06 : .17})`);
+    const diffuse = [KIND.flare,KIND.glint,KIND.ornament,KIND.reflection].includes(kind);
+    const halo = kind === KIND.halo || kind === KIND.bloom;
+    gradient.addColorStop(0, `rgba(${rgb},${halo ? .20 : 1})`);
+    gradient.addColorStop(.32, `rgba(${rgb},${halo ? .105 : diffuse ? .46 : .75})`);
+    gradient.addColorStop(.65, `rgba(${rgb},${halo ? .025 : .17})`);
     gradient.addColorStop(1, `rgba(${rgb},0)`);
     pen.fillStyle = gradient;
     pen.fillRect(0, 0, size, size);
-    if (kind === KIND.flare) {
+    if (kind === KIND.flare || kind === KIND.glint) {
       pen.strokeStyle = `rgba(${rgb},.60)`;
       pen.beginPath();
       pen.moveTo(r, r * .23);
@@ -442,7 +515,7 @@ function canvasRenderer(ctx, points) {
       ctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
       ctx.clearRect(0, 0, s.width, s.height);
       ctx.globalCompositeOperation = 'source-over';
-      paintFallbackSculpture(ctx, s);
+      canvasUnderlighting(ctx, s);
       ctx.globalCompositeOperation = 'lighter';
       const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), cp = Math.cos(s.pitch), sp = Math.sin(s.pitch);
       for (let i = 0; i < points.length; i += STRIDE) {
@@ -455,8 +528,8 @@ function canvasRenderer(ctx, points) {
         if (kind === KIND.snow) {
           y = ((y + 3.75 - s.time * (.073 + tone * .23)) % 7.5 + 7.5) % 7.5 - 3.75;
           x += Math.sin(s.time * .34 + phase) * (.22 + tone * .13);
-        } else if (kind < KIND.ground) {
-          const star = kind === KIND.star || y > 2.65 && (kind === KIND.flare || kind === KIND.ornament);
+        } else if (kind < KIND.ground || kind === KIND.bloom || kind === KIND.glint) {
+          const star = kind === KIND.star || kind === KIND.bloom || y > 2.65 && (kind === KIND.flare || kind === KIND.ornament);
           const stagger = tone * .17 + .04;
           const f = clamp((s.burst - stagger) / (1 - stagger), 0, 1);
           const t = f * f * (3 - 2 * f);
@@ -475,11 +548,13 @@ function canvasRenderer(ctx, points) {
         const dx = s.width * .5 + x * perspective * s.scale;
         const dy = s.height * .5 - (ry - .20) * perspective * s.scale + s.offset;
         if (dx < -100 || dx > s.width + 100 || dy < -100 || dy > s.height + 100) continue;
-        const size = points[i + 6] * perspective * (kind < KIND.ribbon ? 1.25 : 1);
+        const size = points[i + 6] * perspective * (kind < KIND.ribbon ? 1.25 : kind >= KIND.halo && kind !== KIND.glint ? clamp(s.scale / 88, .58, 1.31) : 1);
         const blink = .86 + .14 * Math.sin(phase + s.time * (1.2 + tone * 1.9));
         let light = clamp(.87 + depth * .16, .41, 1.14);
-        if (kind === KIND.ribbon) light = .3 + .74 * clamp((depth + .63) / 1.79, 0, 1);
-        if (kind === KIND.ground || kind === KIND.halo) light *= 1 - s.burst * .55;
+        if (kind === KIND.ribbon) light = .23 + .94 * clamp((depth + .73) / 1.87, 0, 1);
+        if (kind === KIND.ground || kind === KIND.halo || kind === KIND.reflection) light *= 1 - s.burst * .72;
+        if (kind === KIND.bloom) light *= Math.max(0, 1 - s.burst * 1.3);
+        if (kind === KIND.glint) light *= .14 + .86 * Math.pow(Math.max(0, Math.sin(s.time * (1.2 + tone * 2.2) + phase + tone * 18)), 3);
         ctx.globalAlpha = clamp(a * light * blink, 0, 1);
         ctx.drawImage(sprite(kind, tone, s.colors), dx - size / 2, dy - size / 2, size, size);
       }
@@ -492,7 +567,7 @@ function canvasRenderer(ctx, points) {
 /** Attach the particle sculpture to an existing canvas. Pointer/keyboard controls live in the page. */
 export function createScene(canvas, { reducedMotion = false, initialScattered = false, immersive = true } = {}) {
   const points = makePoints();
-  const attrs = { alpha: true, antialias: true, depth: true, stencil: false, powerPreference: 'low-power', premultipliedAlpha: true };
+  const attrs = { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power', premultipliedAlpha: true };
   const gl = canvas.getContext('webgl', attrs);
   let renderer = gl ? webglRenderer(gl, points) : null;
   if (!renderer) {
@@ -516,8 +591,8 @@ export function createScene(canvas, { reducedMotion = false, initialScattered = 
     state.width = width;
     state.height = height;
     state.dpr = dpr;
-    state.scale = immersive ? Math.min(height * .102, width * .191) : Math.min(height * .129, width * .187);
-    state.offset = immersive ? height * .045 : 0;
+    state.scale = immersive ? Math.min(height * .105, width * .194) : Math.min(height * .129, width * .187);
+    state.offset = immersive ? height * .055 : 0;
     if (canvas.width !== Math.round(width * dpr)) canvas.width = Math.round(width * dpr);
     if (canvas.height !== Math.round(height * dpr)) canvas.height = Math.round(height * dpr);
     return true;
