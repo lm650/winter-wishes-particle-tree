@@ -7,10 +7,10 @@
   <meta name="description" content="一束星光，一棵圣诞树，一封写给你的祝福。">
   <title>Merry Christmas</title>
   <link rel="icon" href="./star.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=pages-1">
-  <script defer src="./scene.js?v=pages-1"></script>
-  <script defer src="./cinema.js?v=pages-1"></script>
-  <script defer src="./main.js?v=pages-1"></script>
+  <link rel="stylesheet" href="./style.css?v=star-motion">
+  <script defer src="./scene.js?v=star-motion"></script>
+  <script defer src="./cinema.js?v=star-motion"></script>
+  <script defer src="./main.js?v=star-motion"></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="sprites" aria-hidden="true">
@@ -22,6 +22,8 @@
     <symbol id="icon-muted" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zm12 1 4 4m0-4-4 4"/></symbol>
     <symbol id="icon-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
     <symbol id="icon-options" viewBox="0 0 24 24"><path d="M3 7h8m4 0h6M3 12h3m4 0h11M3 17h12m4 0h2"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+    <symbol id="icon-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+    <symbol id="icon-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
   </svg>
   <main class="night" id="night" data-mode="welcome">
     <div class="sky" aria-hidden="true"></div>
@@ -55,20 +57,28 @@
       <canvas id="letter-canvas" aria-hidden="true"></canvas>
     </section>
     <div class="controls" role="group" aria-label="播放控制">
+      <button id="camera" class="hand-control" type="button" aria-pressed="false" aria-controls="hand-panel" hidden><svg aria-hidden="true"><use href="#icon-camera"/></svg><b>开启手势</b></button>
       <button id="play" type="button" aria-label="播放圣诞音乐" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-muted"/></svg></button>
       <button id="fullscreen" type="button" aria-label="全屏" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-full"/></svg></button>
       <button id="options" type="button" aria-label="选项" aria-expanded="false" aria-controls="options-panel"><svg aria-hidden="true"><use href="#icon-options"/></svg></button>
     </div>
     <div class="options-panel" id="options-panel" hidden>
       <button id="galaxy" type="button" aria-pressed="false"><span aria-hidden="true">✧</span> <b>切换到星系</b></button>
-      <button id="camera" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-camera"/></svg> <b>开启手势</b></button>
+    </div>
+    <div id="hand-panel" class="hand-panel" hidden>
+      <video id="camera-preview" class="camera-preview" muted autoplay playsinline hidden aria-label="本地摄像头预览"></video>
+      <p id="hand-hint"></p>
     </div>
     <button id="skip" type="button" class="skip" hidden>跳过开场 <span aria-hidden="true">›</span></button>
+    <div id="chapter-nav" class="chapter-nav" role="group" aria-label="动画章节" hidden>
+      <button id="chapter-prev" type="button" aria-label="上一幕" aria-disabled="true"><svg aria-hidden="true"><use href="#icon-left"/></svg></button>
+      <span class="chapter-readout"><span id="chapter-count">1 / 5</span><b id="chapter-title">星光</b></span>
+      <button id="chapter-next" type="button" aria-label="下一幕"><svg aria-hidden="true"><use href="#icon-right"/></svg></button>
+    </div>
     <div class="card-actions" id="card-actions" role="group" aria-label="贺卡互动" hidden>
       <button id="restart" type="button"><svg aria-hidden="true"><use href="#icon-replay"/></svg> 重播开场</button>
       <button id="particle-toggle" type="button"><span aria-hidden="true">✧</span> <b>散开星尘</b></button>
     </div>
-    <video id="camera-preview" class="camera-preview" muted autoplay playsinline hidden aria-label="本地摄像头预览"></video>
     <p id="interaction-status" class="sr-only" role="status"></p>
     <audio id="christmas-score" src="./christmas-score.mp3" preload="none" loop></audio>
     <audio id="voice-greeting" preload="none"></audio>

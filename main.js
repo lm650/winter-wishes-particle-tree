@@ -11,6 +11,11 @@ const play = el('play');
 const welcome = el('welcome');
 const greeting = el('greeting');
 const skip = el('skip');
+const chapterNav = el('chapter-nav');
+const chapterPrev = el('chapter-prev');
+const chapterNext = el('chapter-next');
+const chapterCount = el('chapter-count');
+const chapterTitle = el('chapter-title');
 const cardActions = el('card-actions');
 const restart = el('restart');
 const particleToggle = el('particle-toggle');
@@ -22,6 +27,8 @@ const score = el('christmas-score');
 const voice = el('voice-greeting');
 const camera = el('camera');
 const preview = el('camera-preview');
+const handPanel = el('hand-panel');
+const handHint = el('hand-hint');
 const status = el('interaction-status');
 const hasVoice = Boolean(voice.getAttribute('src'));
 const localFile = location.protocol === 'file:';
@@ -30,12 +37,22 @@ const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const scene = createScene(canvas, { initialScattered: true });
 const cinema = createCinema(el('sky-canvas'), el('effect-canvas'));
 const letter = createLetter(el('letter-canvas'), Array.from(el('message').children, (p) => p.textContent));
+const chapters = [
+  { from: 0, title: '星光' },
+  { from: 4.55, title: '星尘' },
+  { from: 8.3, title: '成树' },
+  { from: 18.6, title: '祝福' },
+  { from: 39.7, title: '贺卡' },
+];
+const TREE_CHAPTER = 2;
+const LAST_CHAPTER = chapters.length - 1;
 let scattered = true;
 let voiceFinished = !hasVoice;
 let mode = 'welcome';
 let time = 0;
 let ambient = 0;
 let opened = false;
+let shownChapter = -1;
 let previousFrame = 0;
 let drawRequest = 0;
 let shownGreeting = false;
@@ -64,15 +81,18 @@ function setMode(value) {
   night.dataset.mode = value;
   welcome.hidden = value !== 'welcome';
   skip.hidden = value !== 'intro';
+  chapterNav.hidden = value !== 'intro' && value !== 'card';
   cardActions.hidden = value !== 'card';
   galaxy.setAttribute('aria-pressed', String(value === 'galaxy'));
   galaxy.querySelector('b').textContent = value === 'galaxy' ? '回到圣诞树' : '切换到星系';
   updateScenePause();
+  updateChapter();
   if (value === 'card' && wasSkipping) restart.focus({ preventScroll: true });
 }
 
 function paint() {
   const ready = mode === 'card' || mode === 'galaxy';
+  const backdropTime = motion.matches ? 0 : ambient;
   const compose = ready ? 1 : ease(15.4, 18.1, time);
   const title = ready ? 1 : ease(16.3, 18.6, time);
   scene.compose(compose);
@@ -84,8 +104,8 @@ function paint() {
     greeting.toggleAttribute('inert', !shownGreeting);
     greeting.setAttribute('aria-hidden', String(!shownGreeting));
   }
-  const letters = letter.draw(mode === 'galaxy' ? 0 : ready ? 100 : time, ambient);
-  cinema.draw({ time: ready ? 100 : time, ambient, lights: scene.getLights(),
+  const letters = letter.draw(mode === 'galaxy' ? 0 : ready ? 100 : time, backdropTime);
+  cinema.draw({ time: ready ? 100 : time, ambient: backdropTime, lights: scene.getLights(),
     mode: mode === 'card' && motion.matches ? 'still' : mode, letters });
 }
 
@@ -95,13 +115,15 @@ function frame(now) {
   previousFrame = now;
   ambient += dt;
   if (mode === 'intro') {
+    const waitingForVoice = !voiceFinished && time < chapters[TREE_CHAPTER].from;
     time += dt;
-    if (!voiceFinished) time = Math.min(time, 7.55);
-    if (!opened && time >= 8.3) {
+    if (waitingForVoice) time = Math.min(time, 7.55);
+    if (!opened && time >= chapters[TREE_CHAPTER].from) {
       opened = true;
       setScattered(false);
     }
-    if (time >= 39.7) setMode('card');
+    if (time >= chapters[LAST_CHAPTER].from) setMode('card');
+    else updateChapter();
   }
   paint();
   queue();
@@ -115,11 +137,46 @@ function queue() {
 
 function showCard() {
   opened = true;
-  time = 40;
+  time = chapters[LAST_CHAPTER].from;
   setMode('card');
   setScattered(false, { immediate: true });
   paint();
   queue();
+}
+
+function currentChapter() {
+  return mode === 'card' ? LAST_CHAPTER : chapters.findLastIndex(({ from }) => time >= from);
+}
+
+function updateChapter() {
+  if (chapterNav.hidden) return;
+  const index = currentChapter();
+  if (index === shownChapter) return;
+  shownChapter = index;
+  chapterCount.textContent = `${index + 1} / ${chapters.length}`;
+  chapterTitle.textContent = chapters[index].title;
+  chapterPrev.setAttribute('aria-disabled', String(index === 0));
+  chapterNext.setAttribute('aria-disabled', String(index === LAST_CHAPTER));
+}
+
+function stepChapter(direction) {
+  if (mode !== 'intro' && mode !== 'card') return;
+  const index = currentChapter() + direction;
+  if (index < 0 || index > LAST_CHAPTER) return;
+  if (index === LAST_CHAPTER) {
+    showCard();
+  } else {
+    time = index === 0 ? .45 : chapters[index].from;
+    opened = index >= TREE_CHAPTER;
+    previousFrame = 0;
+    scene.resetView();
+    setMode('intro');
+    setScattered(index <= TREE_CHAPTER, { immediate: true });
+    if (index === TREE_CHAPTER) setScattered(false);
+    paint();
+    queue();
+  }
+  status.textContent = `第 ${index + 1} 幕：${chapters[index].title}`;
 }
 
 function begin(withAudio, replay = false) {
@@ -235,6 +292,8 @@ el('begin').addEventListener('click', () => {
   play.focus({ preventScroll: true });
 });
 skip.addEventListener('click', showCard);
+chapterPrev.addEventListener('click', () => stepChapter(-1));
+chapterNext.addEventListener('click', () => stepChapter(1));
 function toggleOptions(open) {
   optionsPanel.hidden = !open;
   options.setAttribute('aria-expanded', String(open));
@@ -248,10 +307,16 @@ document.addEventListener('keydown', (event) => {
     toggleOptions(false);
     options.focus();
   }
+  if (chapterNav.hidden || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    if (!event.repeat) stepChapter(event.key === 'ArrowRight' ? 1 : -1);
+  }
 });
 restart.addEventListener('click', () => {
   toggleOptions(false);
-  closeCamera();
+  if (hasVoice) closeCamera();
   begin(hasVoice || !audioStarted, true);
   skip.focus({ preventScroll: true });
 });
@@ -339,6 +404,12 @@ window.addEventListener('resize', () => {
 
 let controller;
 let gestureControl;
+function showHandHint(message, state = '') {
+  handPanel.hidden = !message;
+  handPanel.dataset.state = state;
+  handHint.textContent = message;
+}
+
 function closeCamera(message = '', failed = false) {
   const previous = controller;
   const control = gestureControl;
@@ -351,45 +422,51 @@ function closeCamera(message = '', failed = false) {
   camera.setAttribute('aria-pressed', 'false');
   camera.querySelector('b').textContent = '开启手势';
   camera.setAttribute('aria-invalid', String(failed));
+  showHandHint(message, failed ? 'error' : '');
   status.textContent = message;
 }
 
 camera.addEventListener('click', async () => {
   if (controller) return closeCamera();
   if (!cameraAvailable || !voiceFinished) return;
-  if (mode !== 'card') showCard();
+  if (mode === 'welcome') begin(false);
+  else if (mode === 'galaxy') showCard();
   toggleOptions(false);
   const attempt = new AbortController();
   controller = attempt;
   camera.setAttribute('aria-busy', 'true');
   camera.removeAttribute('aria-invalid');
   camera.querySelector('b').textContent = '取消启动手势';
-  status.textContent = '正在打开手势识别，请按浏览器提示授权摄像头。';
+  showHandHint('请按浏览器提示允许摄像头。', 'waiting');
+  status.textContent = handHint.textContent;
   try {
-    const { createGestureControl } = await import('./gestures.js');
+    const { createGestureControl } = await import('./gestures.js?v=star-motion');
     if (controller !== attempt) return;
     const control = await createGestureControl({
       video: preview,
       signal: attempt.signal,
-      onOpen: () => setScattered(true, { interactive: true }),
-      onFist: () => setScattered(false, { interactive: true }),
-      onRotate: (x, y) => scene.rotate(x, y),
+      onOpen: () => { if (mode === 'card') setScattered(true, { interactive: true }); },
+      onFist: () => { if (mode === 'card') setScattered(false, { interactive: true }); },
+      onRotate: (x, y) => { if (mode === 'card') scene.rotate(x, y); },
+      onStep: stepChapter,
       onStatus: (state) => {
         if (controller !== attempt) return;
+        if (state === 'loading') showHandHint('正在加载手势识别…', 'waiting');
         if (state === 'active') {
           preview.hidden = false;
           camera.removeAttribute('aria-busy');
           camera.setAttribute('aria-pressed', 'true');
           camera.querySelector('b').textContent = '关闭手势';
-          status.textContent = '手势已开启。张开手掌散开粒子，握拳聚拢。';
+          showHandHint('比 ✌️ 往左挥：上一幕；往右挥：下一幕。张手散开，握拳聚拢。', 'active');
+          status.textContent = `手势已开启。${handHint.textContent}`;
         }
-        if (state === 'ended' || state === 'error') closeCamera('手势识别已停止，仍可点击或拖动圣诞树。', true);
+        if (state === 'ended' || state === 'error') closeCamera('手势识别已停止，仍可点击箭头切换。', true);
       },
     });
     if (controller === attempt) gestureControl = control;
     else control.stop();
   } catch {
-    if (controller === attempt) closeCamera('无法启动手势识别，仍可点击或拖动圣诞树。', true);
+    if (controller === attempt) closeCamera('无法启用摄像头手势，仍可点击箭头切换。', true);
   }
 });
 window.addEventListener('pagehide', () => {

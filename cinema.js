@@ -21,6 +21,7 @@ function surface(canvas) {
     ctx,
     get width() { return width; },
     get height() { return height; },
+    get dpr() { return dpr; },
     resize() {
       ({ width, height } = canvas.getBoundingClientRect());
       dpr = Math.min(devicePixelRatio || 1, 1.75, Math.sqrt(2800000 / Math.max(1, width * height)));
@@ -87,48 +88,120 @@ function createCinema(skyCanvas, effectsCanvas) {
   });
   const sparks = Array.from({ length: 56 }, () => [rng(), rng(), rng(), rng()]);
   let lastLayout = '';
+  let lastSkyTime;
+  let backdrop;
 
-  function drawSky(mode) {
-    const { ctx, width: w, height: h } = sky;
+  function skyTexture(width, height) {
+    const texture = document.createElement('canvas');
+    texture.width = Math.max(1, Math.round(width * sky.dpr));
+    texture.height = Math.max(1, Math.round(height * sky.dpr));
+    const ctx = texture.getContext('2d');
+    ctx.setTransform(texture.width / width, 0, 0, texture.height / height, 0, 0);
+    return { texture, ctx };
+  }
+
+  function buildSky(galaxy) {
+    const { width: w, height: h } = sky;
     const random = source(190625);
-    sky.clear();
-    if (mode === 'galaxy') {
-      glow(ctx, w * .5, h * .51, w * .6, h * .64, '51,68,102', .25);
+    const pad = 20;
+    const height = h + pad * 2;
+    const layers = [skyTexture(w, height), skyTexture(w, height)];
+    const twinkles = [];
+    let spiral;
+    if (galaxy) {
+      const spread = Math.min(w, h * 1.65);
+      const diameter = spread * 1.18;
+      const { texture, ctx } = skyTexture(diameter, diameter);
       for (let i = 0; i < 20500; i++) {
         const r = Math.pow(random(), 1.55), arm = i % 4;
         const theta = arm * TAU / 4 + r * 7.2 + (random() + random() - 1) * (.38 + r * .75);
-        const spread = Math.min(w, h * 1.65);
         const dx = Math.cos(theta) * r * spread * .56, dy = Math.sin(theta) * r * spread * .28;
-        const x = w * .5 + dx * .93 + dy * .37;
-        const y = h * .51 - dx * .37 + dy * .93;
+        const x = diameter / 2 + dx * .93 + dy * .37;
+        const y = diameter / 2 - dx * .37 + dy * .93;
         ctx.fillStyle = colors[i % 3];
         ctx.globalAlpha = (1 - r * .53) * (.08 + random() ** 4 * .43);
         ctx.fillRect(x, y, .48 + random() ** 3 * 1.18, .6);
       }
-      ctx.globalAlpha = 1;
+      spiral = { texture, diameter };
     }
     const count = Math.min(9500, Math.round(w * h / 116));
     const horizon = w < h * 1.08 ? .30 : .345;
     for (let i = 0; i < count; i++) {
-      const x = random() * w, y = random() * h;
-      const tone = random(), magnitude = random(), hue = i % colors.length;
-      const distance = mode === 'galaxy' ? 1.1 : 1 - ease(horizon - .015, horizon + .07, y / h) * .93;
-      ctx.globalAlpha = distance * (.065 + tone ** 2.35 * .83);
-      ctx.fillStyle = colors[hue];
+      const x = random() * w, y = random() * height;
+      const tone = random(), magnitude = random(), layer = i % 5 < 3 ? 0 : 1;
+      const color = colors[i % colors.length];
+      const distance = galaxy ? 1.08 : 1 - ease(horizon - .015, horizon + .07, (y - pad) / h) * .93;
+      const alpha = Math.min(1, distance * (.065 + tone ** 2.35 * .83));
       const size = .55 + magnitude ** 4.5 * 1.68;
-      ctx.fillRect(x, y, size, size);
-      if (distance > .5 && tone > .982) glow(ctx, x, y, size * 4, size * 4, '234,192,210', .18);
+      if (distance > .5 && tone > .94 && magnitude > .5) {
+        twinkles.push({ x, y, layer, color, alpha, size, phase: i * 2.39996, pace: .5 + magnitude * 1.05 });
+      } else {
+        const { ctx } = layers[layer];
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, size, size);
+        if (x + size > w) ctx.fillRect(x - w, y, size, size);
+      }
+    }
+    const halo = skyTexture(24, 24);
+    glow(halo.ctx, 12, 12, 12, 12, '234,192,237', .51);
+    return { pad, height, layers, twinkles, halo: halo.texture, spiral };
+  }
+
+  function drawSky(ambient) {
+    const { ctx, width: w, height: h } = sky;
+    const { pad, height, layers, twinkles, halo, spiral } = backdrop;
+    sky.clear();
+    if (spiral) {
+      const { texture, diameter } = spiral;
+      glow(ctx, w * .5, h * .51, w * .6, h * .64, '51,68,102', .25);
+      ctx.save();
+      ctx.translate(w * .5, h * .51);
+      ctx.rotate(ambient * .015 % TAU);
+      ctx.drawImage(texture, -diameter / 2, -diameter / 2, diameter, diameter);
+      ctx.restore();
+    }
+
+    // Drift cached bands at different speeds; only a few stars are drawn individually.
+    const drift = Math.max(.7, Math.min(1.6, w / 1000));
+    const dx = [ambient * 2.4 * drift % w, ambient * 7.2 * drift % w];
+    const dy = [Math.sin(ambient * .105) * 4.5, Math.sin(ambient * .17) * 12];
+    for (let i = 0; i < layers.length; i++) {
+      const { texture } = layers[i];
+      const x = -dx[i], y = dy[i] - pad;
+      ctx.drawImage(texture, x, y, w, height);
+      if (x < 0) ctx.drawImage(texture, x + w, y, w, height);
+    }
+    for (const star of twinkles) {
+      const { x, y, layer, color, alpha, size, phase, pace } = star;
+      const left = (x - dx[layer] + w) % w;
+      const top = y + dy[layer] - pad;
+      const pulse = .56 + .44 * (.5 + .5 * Math.sin(ambient * pace + phase)) ** 2;
+      if (size > 1.25) {
+        const radius = 2.2 + size * 2.6;
+        ctx.globalAlpha = alpha * pulse * .66;
+        ctx.drawImage(halo, left - radius, top - radius, radius * 2, radius * 2);
+      }
+      ctx.globalAlpha = alpha * pulse;
+      ctx.fillStyle = color;
+      ctx.fillRect(left, top, size, size);
     }
     ctx.globalAlpha = 1;
   }
 
   function draw({ time, ambient, lights, mode, letters }) {
     const { ctx, width: w, height: h } = effects;
-    if (!ctx || !w || !h) return;
-    const layout = `${w}x${h}-${mode === 'galaxy'}`;
+    if (!ctx || !w || !h || !sky.ctx || !sky.width || !sky.height) return;
+    const galaxy = mode === 'galaxy';
+    const layout = `${w}x${h}-${galaxy}`;
     if (layout !== lastLayout) {
-      drawSky(mode);
+      backdrop = buildSky(galaxy);
       lastLayout = layout;
+      lastSkyTime = undefined;
+    }
+    if (lastSkyTime === undefined || (mode !== 'welcome' && mode !== 'still' && ambient !== lastSkyTime)) {
+      drawSky(ambient);
+      lastSkyTime = ambient;
     }
     effects.clear();
     const span = Math.min(w, h);
@@ -208,6 +281,7 @@ function createCinema(skyCanvas, effectsCanvas) {
     sky.resize();
     effects.resize();
     lastLayout = '';
+    lastSkyTime = undefined;
   }
   resize();
   return { draw, resize };
