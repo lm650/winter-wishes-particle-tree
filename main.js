@@ -1,4 +1,4 @@
-import { createScene } from './scene.js?v=starlight';
+import { createScene } from './scene.js?v=slow-gather';
 import { createSky } from './sky.js';
 
 const el = (id) => document.getElementById(id);
@@ -14,9 +14,10 @@ const status = el('interaction-status');
 const hasVoice = Boolean(voice.getAttribute('src'));
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 createSky(el('sky-canvas'));
-const scene = createScene(canvas, { initialScattered: hasVoice });
-let scattered = hasVoice;
+const scene = createScene(canvas, { initialScattered: hasVoice || !motion.matches });
+let scattered = hasVoice || !motion.matches;
 let voiceFinished = !hasVoice;
+let introTimer;
 let audioStarted = false;
 let playing = false;
 let playRequest = 0;
@@ -42,9 +43,21 @@ for (let index = 0; index < 23; index++) {
 el('near-snow').append(snow);
 
 function setScattered(value) {
+  clearTimeout(introTimer);
   scattered = value;
   scene.setScattered(value);
   canvas.setAttribute('aria-label', value ? 'Scattered Christmas starlight' : 'Interactive Christmas tree');
+}
+
+if (!hasVoice && scattered) {
+  canvas.setAttribute('aria-label', 'Scattered Christmas starlight');
+  const startIntro = () => {
+    if (document.hidden) return;
+    document.removeEventListener('visibilitychange', startIntro);
+    introTimer = setTimeout(() => setScattered(false), 750);
+  };
+  if (document.hidden) document.addEventListener('visibilitychange', startIntro);
+  else startIntro();
 }
 
 function setPlaybackState(value) {

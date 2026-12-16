@@ -3,6 +3,8 @@ const TA = Math.PI / 5;
 const MIN_PITCH = -0.36;
 const MAX_PITCH = 0.56;
 const DEFAULT_PITCH = 0.15;
+const GATHER_SECONDS = 4.65;
+const SCATTER_SECONDS = 1.65;
 const STRIDE = 10;
 const KIND = { leaf: 0, glitter: 1, ribbon: 2, ornament: 3, star: 4, flare: 5, ground: 6, snow: 7, halo: 8, bloom: 9, glint: 10, reflection: 11 };
 const THEMES = {
@@ -189,10 +191,20 @@ void main() {
     p.x += sin(u_time * 0.34 + phase) * (0.22 + tone * 0.13);
     p.z += cos(u_time * 0.21 + phase) * 0.16;
   } else if (kind < 6.0 || kind == 9.0 || kind == 10.0) {
-    vec3 destination = a_burst + vec3(sin(u_time * .49 + phase), cos(u_time * .51 + phase), sin(u_time * .44 + phase)) * 0.14;
-    float stagger = clamp(tone * 0.17 + 0.04, 0.0, 0.2);
-    float flight = smoothstep(stagger, 1.0, u_burst);
-    p = mix(p, destination, flight);
+    float height = clamp((a_pos.y + 2.18) / 4.82, 0.0, 1.0);
+    float stagger = .07 + height * .48 + tone * .065;
+    float finish = stagger + .36;
+    float flight = 1.0 - smoothstep(star ? .69 : stagger, star ? .98 : finish, 1.0 - u_burst);
+    if (flight > 0.0) {
+      vec3 destination = a_burst + vec3(sin(u_time * .49 + phase), cos(u_time * .51 + phase), sin(u_time * .44 + phase)) * 0.14;
+      destination.y = destination.y * .68 + sin(destination.x * .66 + destination.z * .38) * .35;
+      // The cloud turns continuously, but the extra inward spiral vanishes at both ends.
+      float curve = sin(flight * 3.14159) * (1.24 + tone * .24);
+      float spin = u_time * .16 + curve * (star ? .45 : 1.0);
+      destination.xz = vec2(cos(spin) * destination.x - sin(spin) * destination.z, sin(spin) * destination.x + cos(spin) * destination.z);
+      destination.y += curve * (tone - .4) * .30;
+      p = mix(p, destination, flight);
+    }
     if (star) {
       float y = u_camera.x * flight;
       p.xz = vec2(cos(y)*p.x - sin(y)*p.z, sin(y)*p.x + cos(y)*p.z);
@@ -216,7 +228,7 @@ void main() {
   if (kind == 2.0) depthLight = 0.23 + 0.94 * smoothstep(-0.73, 1.14, depth);
   if (kind == 6.0) depthLight *= 1.0 - u_burst * .53;
   if (kind == 8.0 || kind == 11.0) depthLight *= 1.0 - u_burst * .81;
-  if (kind == 9.0) depthLight *= 1.0 - smoothstep(.03, .83, u_burst);
+  if (star && kind != 4.0) depthLight *= smoothstep(.86, 1.0, 1.0 - u_burst);
   if (kind == 10.0) {
     float twinkle = max(0.0, sin(u_time * (1.2 + tone * 2.2) + phase + tone * 18.0));
     depthLight *= (.11 + .90 * twinkle * twinkle * twinkle) * (.42 + .58 * smoothstep(-1.08, .92,depth));
@@ -525,17 +537,26 @@ function canvasRenderer(ctx, points) {
         const a = points[i + 9];
         let x = points[i], y = points[i + 1], z = points[i + 2];
         const phase = x * 9.59 + y * 5.12 + z * 8.36;
+        const star = kind === KIND.star || kind === KIND.bloom || y > 2.65 && (kind === KIND.flare || kind === KIND.ornament);
         if (kind === KIND.snow) {
           y = ((y + 3.75 - s.time * (.073 + tone * .23)) % 7.5 + 7.5) % 7.5 - 3.75;
           x += Math.sin(s.time * .34 + phase) * (.22 + tone * .13);
         } else if (kind < KIND.ground || kind === KIND.bloom || kind === KIND.glint) {
-          const star = kind === KIND.star || kind === KIND.bloom || y > 2.65 && (kind === KIND.flare || kind === KIND.ornament);
-          const stagger = tone * .17 + .04;
-          const f = clamp((s.burst - stagger) / (1 - stagger), 0, 1);
-          const t = f * f * (3 - 2 * f);
-          x = mix(x, points[i + 3] + Math.sin(s.time * .49 + phase) * .14, t);
-          y = mix(y, points[i + 4] + Math.cos(s.time * .51 + phase) * .14, t);
-          z = mix(z, points[i + 5], t);
+          const height = clamp((y + 2.18) / 4.82, 0, 1);
+          const stagger = star ? .69 : .07 + height * .48 + tone * .065;
+          const f = clamp((1 - s.burst - stagger) / (star ? .29 : .36), 0, 1);
+          const t = 1 - f * f * (3 - 2 * f);
+          if (t > 0) {
+            const cloudX = points[i + 3] + Math.sin(s.time * .49 + phase) * .14;
+            const cloudZ = points[i + 5] + Math.sin(s.time * .44 + phase) * .14;
+            const curve = Math.sin(t * Math.PI) * (1.24 + tone * .24);
+            const spin = s.time * .16 + curve * (star ? .45 : 1);
+            const cloudY = (points[i + 4] + Math.cos(s.time * .51 + phase) * .14) * .68 +
+              Math.sin(cloudX * .66 + cloudZ * .38) * .35 + curve * (tone - .4) * .30;
+            x = mix(x, Math.cos(spin) * cloudX - Math.sin(spin) * cloudZ, t);
+            y = mix(y, cloudY, t);
+            z = mix(z, Math.sin(spin) * cloudX + Math.cos(spin) * cloudZ, t);
+          }
           const cos = star ? Math.cos(s.yaw * t) : cy;
           const sin = star ? Math.sin(s.yaw * t) : sy;
           const rx = cos * x - sin * z;
@@ -553,7 +574,10 @@ function canvasRenderer(ctx, points) {
         let light = clamp(.87 + depth * .16, .41, 1.14);
         if (kind === KIND.ribbon) light = .23 + .94 * clamp((depth + .73) / 1.87, 0, 1);
         if (kind === KIND.ground || kind === KIND.halo || kind === KIND.reflection) light *= 1 - s.burst * .72;
-        if (kind === KIND.bloom) light *= Math.max(0, 1 - s.burst * 1.3);
+        if (star && kind !== KIND.star) {
+          const glow = clamp((.14 - s.burst) / .14, 0, 1);
+          light *= glow * glow * (3 - 2 * glow);
+        }
         if (kind === KIND.glint) light *= .14 + .86 * Math.pow(Math.max(0, Math.sin(s.time * (1.2 + tone * 2.2) + phase + tone * 18)), 3);
         ctx.globalAlpha = clamp(a * light * blink, 0, 1);
         ctx.drawImage(sprite(kind, tone, s.colors), dx - size / 2, dy - size / 2, size, size);
@@ -609,15 +633,16 @@ export function createScene(canvas, { reducedMotion = false, initialScattered = 
   function frame(now) {
     nextFrame = 0;
     if (!renderer || paused || reducedMotion || destroyed) return;
-    const dt = previous ? Math.min((now - previous) / 1000, .05) : 0;
+    const elapsed = previous ? (now - previous) / 1000 : 0;
+    const dt = Math.min(elapsed, .05);
     previous = now;
     state.time += dt;
     if (now > turnHold) angle += dt * (goal ? .057 : .146);
     const ease = 1 - Math.exp(-8.5 * dt);
     state.yaw += (angle - state.yaw) * ease;
     state.pitch += (pitch - state.pitch) * ease;
-    state.burst += (goal - state.burst) * (1 - Math.exp(-3.9 * dt));
-    if (Math.abs(goal - state.burst) < .001) state.burst = goal;
+    if (goal < state.burst) state.burst = Math.max(goal, state.burst - elapsed / GATHER_SECONDS);
+    if (goal > state.burst) state.burst = Math.min(goal, state.burst + elapsed / SCATTER_SECONDS);
     draw();
     queue();
   }
