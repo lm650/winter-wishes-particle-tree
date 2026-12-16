@@ -29,6 +29,11 @@ const camera = el('camera');
 const preview = el('camera-preview');
 const handPanel = el('hand-panel');
 const handHint = el('hand-hint');
+const formationMeter = el('formation-meter');
+const formationProgress = el('formation-progress');
+const formationPercent = el('formation-percent');
+const recordingNote = el('recording-note');
+const latestRecording = el('latest-recording');
 const status = el('interaction-status');
 const hasVoice = Boolean(voice.getAttribute('src'));
 const localFile = location.protocol === 'file:';
@@ -46,6 +51,7 @@ const chapters = [
 ];
 const TREE_CHAPTER = 2;
 const LAST_CHAPTER = chapters.length - 1;
+const SHAPING_HOLD = 14.85;
 let scattered = true;
 let voiceFinished = !hasVoice;
 let mode = 'welcome';
@@ -63,6 +69,10 @@ let retryVoice = false;
 let mixerAttempted = false;
 let mixer;
 let musicGain;
+let handActive = false;
+let handAmount = null;
+let manualHandAnchor = null;
+let pageLeaving = false;
 
 camera.hidden = hasVoice || !cameraAvailable;
 fullscreen.hidden = !document.fullscreenEnabled;
@@ -73,6 +83,42 @@ function setScattered(value, { immediate = false, interactive = false } = {}) {
   canvas.setAttribute('aria-label', value ? '散开的圣诞星尘' : '可旋转、可聚散的粒子圣诞树');
   particleToggle.querySelector('b').textContent = value ? '聚拢成树' : '散开星尘';
   if (motion.matches) paint();
+}
+
+function canShapeTree() {
+  return mode === 'card' || mode === 'intro' && currentChapter() >= TREE_CHAPTER;
+}
+
+function updateFormationMeter(value = handAmount ?? scene.getLights().formed) {
+  formationMeter.hidden = !handActive || !canShapeTree();
+  if (formationMeter.hidden) return;
+  const percentage = Math.round(value * 100);
+  if (formationPercent.textContent !== `${percentage}%`) {
+    formationProgress.value = percentage;
+    formationPercent.textContent = `${percentage}%`;
+  }
+}
+
+function shapeTree(value) {
+  if (!Number.isFinite(value)) return;
+  handAmount = Math.max(0, Math.min(1, value));
+  if (!canShapeTree()) return;
+  if (manualHandAnchor !== null && Math.abs(handAmount - manualHandAnchor) < .085) return;
+  manualHandAnchor = null;
+  scene.setFormation(handAmount);
+  const isMostlyScattered = handAmount < .5;
+  if (isMostlyScattered !== scattered) {
+    scattered = isMostlyScattered;
+    canvas.setAttribute('aria-label', '由手掌张开程度控制的粒子圣诞树');
+    particleToggle.querySelector('b').textContent = scattered ? '聚拢成树' : '散开星尘';
+  }
+  updateFormationMeter();
+  if (motion.matches) paint();
+}
+
+function beginFormation() {
+  if (handActive) shapeTree(handAmount ?? 0);
+  else setScattered(false);
 }
 
 function setMode(value) {
@@ -87,6 +133,7 @@ function setMode(value) {
   galaxy.querySelector('b').textContent = value === 'galaxy' ? '回到圣诞树' : '切换到星系';
   updateScenePause();
   updateChapter();
+  updateFormationMeter();
   if (value === 'card' && wasSkipping) restart.focus({ preventScroll: true });
 }
 
@@ -116,11 +163,13 @@ function frame(now) {
   ambient += dt;
   if (mode === 'intro') {
     const waitingForVoice = !voiceFinished && time < chapters[TREE_CHAPTER].from;
+    const waitingForHand = handActive && time <= SHAPING_HOLD && (handAmount ?? 0) < .95;
     time += dt;
     if (waitingForVoice) time = Math.min(time, 7.55);
+    if (waitingForHand) time = Math.min(time, SHAPING_HOLD);
     if (!opened && time >= chapters[TREE_CHAPTER].from) {
       opened = true;
-      setScattered(false);
+      beginFormation();
     }
     if (time >= chapters[LAST_CHAPTER].from) setMode('card');
     else updateChapter();
@@ -140,6 +189,7 @@ function showCard() {
   time = chapters[LAST_CHAPTER].from;
   setMode('card');
   setScattered(false, { immediate: true });
+  if (handActive && handAmount !== null) shapeTree(handAmount);
   paint();
   queue();
 }
@@ -157,12 +207,14 @@ function updateChapter() {
   chapterTitle.textContent = chapters[index].title;
   chapterPrev.setAttribute('aria-disabled', String(index === 0));
   chapterNext.setAttribute('aria-disabled', String(index === LAST_CHAPTER));
+  updateFormationMeter();
 }
 
 function stepChapter(direction) {
   if (mode !== 'intro' && mode !== 'card') return;
   const index = currentChapter() + direction;
   if (index < 0 || index > LAST_CHAPTER) return;
+  manualHandAnchor = null;
   if (index === LAST_CHAPTER) {
     showCard();
   } else {
@@ -172,7 +224,7 @@ function stepChapter(direction) {
     scene.resetView();
     setMode('intro');
     setScattered(index <= TREE_CHAPTER, { immediate: true });
-    if (index === TREE_CHAPTER) setScattered(false);
+    if (index === TREE_CHAPTER) beginFormation();
     paint();
     queue();
   }
@@ -189,6 +241,7 @@ function begin(withAudio, replay = false) {
   if (motion.matches && !replay) return showCard();
   time = 0;
   opened = false;
+  manualHandAnchor = null;
   previousFrame = 0;
   scene.resetView();
   setScattered(true, { immediate: true });
@@ -346,7 +399,9 @@ document.addEventListener('fullscreenchange', () => {
 
 function toggleParticles() {
   if (mode !== 'card') return;
+  manualHandAnchor = handAmount;
   setScattered(!scattered, { interactive: true });
+  updateFormationMeter(scattered ? 0 : 1);
   status.textContent = scattered ? '星尘已散开。' : '星尘正在聚成圣诞树。';
 }
 
@@ -404,6 +459,84 @@ window.addEventListener('resize', () => {
 
 let controller;
 let gestureControl;
+let autoRecorder;
+let latestURL;
+let archivePromise;
+let recordingRevision = 0;
+
+function getArchive() {
+  return archivePromise ??= import('./recording-store.js?v=hand-shaping')
+    .then(({ createRecordingArchive }) => createRecordingArchive()).catch(() => undefined);
+}
+
+function exposeRecording(clip) {
+  const previousURL = latestURL;
+  latestURL = URL.createObjectURL(clip.blob);
+  latestRecording.href = latestURL;
+  latestRecording.download = clip.filename;
+  latestRecording.textContent = clip.interrupted ? '尝试下载未完成的录像' : '下载最近录像';
+  latestRecording.hidden = false;
+  if (previousURL) setTimeout(() => URL.revokeObjectURL(previousURL), 30000);
+}
+
+async function restoreRecording() {
+  if (localFile || controller) return;
+  const revision = recordingRevision;
+  const archive = await getArchive();
+  const clip = await archive?.latest();
+  if (clip && !controller && !pageLeaving && revision === recordingRevision) exposeRecording(clip);
+}
+
+function showRecordingStatus(message = '', active = false) {
+  recordingNote.hidden = !message;
+  recordingNote.textContent = message;
+  recordingNote.classList.toggle('is-recording', active);
+}
+
+async function startAutoRecording(attempt, stream) {
+  if (!stream) return;
+  if (typeof MediaRecorder !== 'function' || typeof MediaStream !== 'function') {
+    showRecordingStatus('这个浏览器不支持录像。');
+    return;
+  }
+  const revision = ++recordingRevision;
+  try {
+    const [{ createCameraRecorder }, archive] = await Promise.all([
+      import('./recording.js?v=hand-shaping'), getArchive(),
+    ]);
+    if (controller !== attempt || attempt.signal.aborted) return;
+    const id = archive?.begin();
+    const capture = createCameraRecorder(stream, {
+      onChunk: (blob, filename, index) => archive?.append(id, blob, filename, index),
+    });
+    const completed = capture.start();
+    autoRecorder = capture;
+    showRecordingStatus('录像中 · 仅存本机', true);
+    const clip = await completed;
+    void archive?.finish(id, clip);
+    if (autoRecorder === capture) autoRecorder = undefined;
+    if (pageLeaving) return;
+    if (revision === recordingRevision) {
+      exposeRecording(clip);
+      latestRecording.click();
+    } else {
+      // A new session may already have started while the previous encoder
+      // was finishing. Download the older file without replacing the backup.
+      const url = URL.createObjectURL(clip.blob);
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = clip.filename;
+      document.body.append(download);
+      download.click();
+      download.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+    if (controller === attempt) showRecordingStatus('录像已结束。');
+  } catch {
+    if (controller === attempt) showRecordingStatus('没有录到可保存的视频。');
+  }
+}
+
 function showHandHint(message, state = '') {
   handPanel.hidden = !message;
   handPanel.dataset.state = state;
@@ -413,14 +546,23 @@ function showHandHint(message, state = '') {
 function closeCamera(message = '', failed = false) {
   const previous = controller;
   const control = gestureControl;
+  const capture = autoRecorder;
   controller = undefined;
   gestureControl = undefined;
+  autoRecorder = undefined;
+  handActive = false;
+  handAmount = null;
+  manualHandAnchor = null;
+  if (capture) void capture.stop().catch(() => {});
   previous?.abort();
   control?.stop();
+  if (mode === 'intro' && opened) setScattered(false);
+  updateFormationMeter();
+  showRecordingStatus();
   preview.hidden = true;
   camera.removeAttribute('aria-busy');
   camera.setAttribute('aria-pressed', 'false');
-  camera.querySelector('b').textContent = '开启手势';
+  camera.querySelector('b').textContent = '开启手势并录像';
   camera.setAttribute('aria-invalid', String(failed));
   showHandHint(message, failed ? 'error' : '');
   status.textContent = message;
@@ -437,27 +579,33 @@ camera.addEventListener('click', async () => {
   camera.setAttribute('aria-busy', 'true');
   camera.removeAttribute('aria-invalid');
   camera.querySelector('b').textContent = '取消启动手势';
-  showHandHint('请按浏览器提示允许摄像头。', 'waiting');
+  showHandHint('正在开启摄像头…', 'waiting');
   status.textContent = handHint.textContent;
   try {
-    const { createGestureControl } = await import('./gestures.js?v=star-motion');
+    const { createGestureControl } = await import('./gestures.js?v=hand-shaping');
     if (controller !== attempt) return;
     const control = await createGestureControl({
       video: preview,
       signal: attempt.signal,
-      onOpen: () => { if (mode === 'card') setScattered(true, { interactive: true }); },
-      onFist: () => { if (mode === 'card') setScattered(false, { interactive: true }); },
+      onOpenness: shapeTree,
       onRotate: (x, y) => { if (mode === 'card') scene.rotate(x, y); },
       onStep: stepChapter,
       onStatus: (state) => {
         if (controller !== attempt) return;
-        if (state === 'loading') showHandHint('正在加载手势识别…', 'waiting');
+        if (state === 'loading') {
+          preview.hidden = false;
+          showHandHint('正在加载手势识别…', 'waiting');
+          void startAutoRecording(attempt, preview.srcObject);
+        }
         if (state === 'active') {
+          handActive = true;
           preview.hidden = false;
           camera.removeAttribute('aria-busy');
           camera.setAttribute('aria-pressed', 'true');
           camera.querySelector('b').textContent = '关闭手势';
-          showHandHint('比 ✌️ 往左挥：上一幕；往右挥：下一幕。张手散开，握拳聚拢。', 'active');
+          showHandHint('慢慢张开手掌让树成形，收拢手指让它散开。比 ✌️ 左右挥可以切换章节。', 'active');
+          if (mode === 'intro' && canShapeTree()) beginFormation();
+          updateFormationMeter();
           status.textContent = `手势已开启。${handHint.textContent}`;
         }
         if (state === 'ended' || state === 'error') closeCamera('手势识别已停止，仍可点击箭头切换。', true);
@@ -470,9 +618,15 @@ camera.addEventListener('click', async () => {
   }
 });
 window.addEventListener('pagehide', () => {
+  pageLeaving = true;
   pauseAudio();
   closeCamera();
 });
+window.addEventListener('pageshow', (event) => {
+  pageLeaving = false;
+  if (event.persisted) void restoreRecording();
+});
+void restoreRecording();
 if (new URLSearchParams(location.search).get('view') === 'card') showCard();
 else {
   updateScenePause();

@@ -589,6 +589,7 @@ function createScene(canvas, { reducedMotion = false, initialScattered = false }
   }
   let goal = initialScattered ? 1 : 0;
   let transitionSeconds = goal ? SCATTER_SECONDS : GATHER_SECONDS;
+  let followsHand = false;
   const state = { width: 0, height: 0, dpr: 1, scale: 1, shift: 0, offset: 0, time: 0, burst: goal, yaw: -.27, pitch: DEFAULT_PITCH, colors: palette('twilight'), theme: 'twilight' };
   let composition = 0;
   let paused = false;
@@ -639,8 +640,13 @@ function createScene(canvas, { reducedMotion = false, initialScattered = false }
     const ease = 1 - Math.exp(-8.5 * dt);
     state.yaw += (angle - state.yaw) * ease;
     state.pitch += (pitch - state.pitch) * ease;
-    if (goal < state.burst) state.burst = Math.max(goal, state.burst - elapsed / transitionSeconds);
-    if (goal > state.burst) state.burst = Math.min(goal, state.burst + elapsed / transitionSeconds);
+    if (followsHand) {
+      state.burst += (goal - state.burst) * (1 - Math.exp(-17 * dt));
+      if (Math.abs(goal - state.burst) < .001) state.burst = goal;
+    } else {
+      if (goal < state.burst) state.burst = Math.max(goal, state.burst - elapsed / transitionSeconds);
+      if (goal > state.burst) state.burst = Math.min(goal, state.burst + elapsed / transitionSeconds);
+    }
     draw();
     queue();
   }
@@ -684,9 +690,16 @@ function createScene(canvas, { reducedMotion = false, initialScattered = false }
 
   return {
     setScattered(value, { immediate = false, interactive = false } = {}) {
+      followsHand = false;
       goal = value ? 1 : 0;
       transitionSeconds = value ? (interactive ? .85 : SCATTER_SECONDS) : (interactive ? 1.55 : GATHER_SECONDS);
       if (immediate) state.burst = goal;
+      refresh();
+    },
+    setFormation(value) {
+      if (!Number.isFinite(value)) return;
+      followsHand = true;
+      goal = 1 - clamp(value, 0, 1);
       refresh();
     },
     compose(value) { composition = value; layout(); if (paused || reducedMotion) draw(); },

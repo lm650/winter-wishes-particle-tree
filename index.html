@@ -7,10 +7,10 @@
   <meta name="description" content="一束星光，一棵圣诞树，一封写给你的祝福。">
   <title>Merry Christmas</title>
   <link rel="icon" href="./star.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=star-motion">
-  <script defer src="./scene.js?v=star-motion"></script>
-  <script defer src="./cinema.js?v=star-motion"></script>
-  <script defer src="./main.js?v=star-motion"></script>
+  <link rel="stylesheet" href="./style.css?v=hand-shaping">
+  <script defer src="./scene.js?v=hand-shaping"></script>
+  <script defer src="./cinema.js?v=hand-shaping"></script>
+  <script defer src="./main.js?v=hand-shaping"></script>
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="sprites" aria-hidden="true">
@@ -57,16 +57,22 @@
       <canvas id="letter-canvas" aria-hidden="true"></canvas>
     </section>
     <div class="controls" role="group" aria-label="播放控制">
-      <button id="camera" class="hand-control" type="button" aria-pressed="false" aria-controls="hand-panel" hidden><svg aria-hidden="true"><use href="#icon-camera"/></svg><b>开启手势</b></button>
+      <button id="camera" class="hand-control" type="button" aria-pressed="false" aria-controls="hand-panel" hidden><svg aria-hidden="true"><use href="#icon-camera"/></svg><b>开启手势并录像</b></button>
       <button id="play" type="button" aria-label="播放圣诞音乐" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-muted"/></svg></button>
       <button id="fullscreen" type="button" aria-label="全屏" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-full"/></svg></button>
       <button id="options" type="button" aria-label="选项" aria-expanded="false" aria-controls="options-panel"><svg aria-hidden="true"><use href="#icon-options"/></svg></button>
     </div>
     <div class="options-panel" id="options-panel" hidden>
       <button id="galaxy" type="button" aria-pressed="false"><span aria-hidden="true">✧</span> <b>切换到星系</b></button>
+      <a id="latest-recording" download hidden>下载最近录像</a>
     </div>
     <div id="hand-panel" class="hand-panel" hidden>
       <video id="camera-preview" class="camera-preview" muted autoplay playsinline hidden aria-label="本地摄像头预览"></video>
+      <p id="recording-note" class="recording-note" hidden></p>
+      <div id="formation-meter" class="formation-meter" hidden>
+        <label for="formation-progress">成树进度 <span id="formation-percent"></span></label>
+        <progress id="formation-progress" max="100" value="0"></progress>
+      </div>
       <p id="hand-hint"></p>
     </div>
     <button id="skip" type="button" class="skip" hidden>跳过开场 <span aria-hidden="true">›</span></button>

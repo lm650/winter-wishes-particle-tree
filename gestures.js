@@ -7,6 +7,9 @@ const SWIPE_WINDOW = 420;
 const SWIPE_GAP = 170;
 const SWIPE_COOLDOWN = 540;
 const SWIPE_REST = 135;
+const OPENNESS_MEMORY = 210;
+const OPENNESS_SMOOTHING = 85;
+const FINGER_BASES = [5, 9, 13, 17];
 
 let runtimePromise;
 
@@ -36,6 +39,43 @@ function palmCenter(landmarks) {
   const x = 1 - (wrist.x + index.x + middle.x + little.x) / 4;
   const y = (wrist.y + index.y + middle.y + little.y) / 4;
   return { x, y };
+}
+
+function offset(a, b, heightScale) {
+  return [b.x - a.x, (b.y - a.y) * heightScale, b.z - a.z];
+}
+
+const length = (v) => Math.hypot(...v);
+const clamp01 = (value) => Math.max(0, Math.min(1, value));
+
+// Measure how far each finger reaches forward along its own line from the
+// wrist. Segment lengths normalize hand size, while the projection removes
+// dependence on the direction the hand is pointing or facing.
+export function measureHandOpenness(landmarks, heightScale = 1) {
+  const wrist = landmarks?.[0];
+  if (!wrist) return null;
+  let sum = 0;
+  let count = 0;
+  for (const base of FINGER_BASES) {
+    const mcp = landmarks[base], pip = landmarks[base + 1];
+    const dip = landmarks[base + 2], tip = landmarks[base + 3];
+    if (!mcp || !pip || !dip || !tip) continue;
+    const axis = offset(wrist, mcp, heightScale);
+    const reach = offset(mcp, tip, heightScale);
+    const palmLength = length(axis);
+    const fingerLength = length(offset(mcp, pip, heightScale)) +
+      length(offset(pip, dip, heightScale)) + length(offset(dip, tip, heightScale));
+    if (!(palmLength > 1e-5 && fingerLength > 1e-5)) continue;
+    const forward = (reach[0] * axis[0] + reach[1] * axis[1] + reach[2] * axis[2]) /
+      (palmLength * fingerLength);
+    // Straight fingers naturally fan outward, so leave room to reach 100%.
+    const extension = .90 * forward + .10 * length(reach) / fingerLength;
+    sum += clamp01((extension - .11) / .74);
+    count++;
+  }
+  // The thumb is deliberately excluded: it can lie across a closed fist or
+  // alongside an open palm without changing the amount the fingers curl.
+  return count >= 3 ? sum / count : null;
 }
 
 // Feed only frames with the two-finger pose. A short confidence drop does not
@@ -106,6 +146,7 @@ export async function createGestureControl({
   video,
   onOpen,
   onFist,
+  onOpenness,
   onRotate,
   onStep,
   onStatus,
@@ -129,6 +170,9 @@ export async function createGestureControl({
   let candidateFrames = 0;
   let stableGesture = '';
   let palmX;
+  let openness;
+  let lastShapeFrame = -Infinity;
+  let lastVictory = -Infinity;
   const sampleSwipe = createSwipeDetector();
 
   const cancel = () => cleanup('stopped');
@@ -182,13 +226,42 @@ export async function createGestureControl({
         if (candidate === 'Closed_Fist') onFist?.();
       }
 
-      const center = palmCenter(result.landmarks[0]);
+      const landmarks = result.landmarks?.[0];
+      const center = palmCenter(landmarks);
       if (onStep) {
-        const victory = category?.categoryName === 'Victory' && category.score >= .56;
+        const victory = center && category?.categoryName === 'Victory' && category.score >= .56;
+        if (victory) lastVictory = now;
         const step = sampleSwipe(now, victory ? center : null);
         if (step) onStep(step);
       }
-      if (candidate !== 'Open_Palm' || stableGesture !== 'Open_Palm' || !center) {
+      if (!center || now - lastVictory < SWIPE_GAP) {
+        palmX = undefined;
+        return;
+      }
+
+      let stableOpen = true;
+      if (onOpenness) {
+        // World positions are in one coordinate unit. For normalized image
+        // landmarks, convert y from frame heights to frame widths like x and z.
+        const heightScale = video.videoWidth && video.videoHeight ? video.videoHeight / video.videoWidth : 1;
+        const amount = measureHandOpenness(result.worldLandmarks?.[0]) ??
+          measureHandOpenness(landmarks, heightScale);
+        if (amount === null) {
+          palmX = undefined;
+          return;
+        }
+        const elapsed = now - lastShapeFrame;
+        openness = elapsed > OPENNESS_MEMORY ? amount :
+          openness + (amount - openness) * (1 - Math.exp(-elapsed / OPENNESS_SMOOTHING));
+        lastShapeFrame = now;
+        if (amount === 0 && openness < .012) openness = 0;
+        if (amount === 1 && openness > .988) openness = 1;
+        onOpenness(openness);
+        stableOpen = openness > .9 && Math.abs(openness - amount) < .065;
+      }
+      // Keep horizontal camera rotation for a steady raised palm; while the
+      // fingers are opening/closing, the hand controls formation alone.
+      if (!stableOpen || candidate !== 'Open_Palm' || stableGesture !== 'Open_Palm') {
         palmX = undefined;
         return;
       }
