@@ -390,7 +390,7 @@ function canvasRenderer(ctx, points) {
 }
 
 /** Attach the particle sculpture to an existing canvas. Pointer/keyboard controls live in the page. */
-export function createScene(canvas, { reducedMotion = false } = {}) {
+export function createScene(canvas, { reducedMotion = false, initialScattered = false } = {}) {
   const points = makePoints();
   const attrs = { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power', premultipliedAlpha: true };
   const gl = canvas.getContext('webgl', attrs);
@@ -399,8 +399,8 @@ export function createScene(canvas, { reducedMotion = false } = {}) {
     const ctx = canvas.getContext('2d', { alpha: true });
     if (ctx) renderer = canvasRenderer(ctx, points);
   }
-  const state = { width: 0, height: 0, dpr: 1, scale: 1, time: 0, burst: 0, yaw: -.27, pitch: DEFAULT_PITCH, colors: palette('gold'), theme: 'gold' };
-  let goal = 0;
+  let goal = initialScattered ? 1 : 0;
+  const state = { width: 0, height: 0, dpr: 1, scale: 1, time: 0, burst: goal, yaw: -.27, pitch: DEFAULT_PITCH, colors: palette('gold'), theme: 'gold' };
   let paused = false;
   let destroyed = false;
   let angle = state.yaw;

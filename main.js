@@ -1,4 +1,5 @@
-import { createScene } from './scene.js';
+import { createScene } from './scene.js?v=greeting';
+import { attachGreeting } from './greeting.js';
 
 const el = (id) => document.getElementById(id);
 const canvas = el('particle-canvas');
@@ -31,17 +32,21 @@ for (let i = 0; i < 92; i++) {
 }
 el('starfield').append(starfield);
 
-const scene = createScene(canvas, { reducedMotion: reducedMotion.matches });
-let scattered = false;
+const stage = el('stage');
+const scene = createScene(canvas, { reducedMotion: reducedMotion.matches, initialScattered: true });
+let scattered = true;
 let paused = reducedMotion.matches;
+let greetingSpeaking = false;
 
 function setScattered(next) {
-  if (scattered === next) return;
   scattered = next;
   scene.setScattered(next);
   pressed(magic, next);
   magic.querySelector('span').textContent = next ? '聚拢星尘' : '散开星尘';
-  sceneLabel.textContent = next ? '漫天星尘' : '星树';
+  if (stage.dataset.greeting === 'complete') {
+    sceneLabel.textContent = next ? '漫天星尘' : '星树';
+    canvas.setAttribute('aria-label', next ? '漫天星尘' : '发光的三维粒子圣诞树');
+  }
 }
 function setPaused(next) {
   paused = next;
@@ -51,6 +56,21 @@ function setPaused(next) {
   icon(pause, next ? 'play' : 'pause');
 }
 setPaused(paused);
+const greeting = attachGreeting({
+  onBegin: () => {
+    closeCamera();
+    setScattered(true);
+    canvas.setAttribute('aria-label', '冬日星尘');
+  },
+  onReveal: () => {
+    scene.resetView();
+    setScattered(false);
+  },
+  onPlaybackChange: (speaking) => {
+    greetingSpeaking = speaking;
+    if (playing) master.gain.setTargetAtTime(speaking ? .055 : .28, audio.currentTime, .1);
+  },
+});
 magic.addEventListener('click', () => setScattered(!scattered));
 pause.addEventListener('click', () => setPaused(!paused));
 el('reset').addEventListener('click', () => {
@@ -74,7 +94,7 @@ for (const button of document.querySelectorAll('.theme')) {
 
 let pointer;
 canvas.addEventListener('pointerdown', (event) => {
-  if (!event.isPrimary || event.button !== 0) return;
+  if (!greeting.isRevealed() || !event.isPrimary || event.button !== 0) return;
   pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, moving: false };
   canvas.setPointerCapture(event.pointerId);
   canvas.classList.add('grabbing');
@@ -92,7 +112,7 @@ function clearPointer(event) {
   const wasMoving = pointer.moving;
   pointer = null;
   canvas.classList.remove('grabbing');
-  if (event.type === 'pointerup' && !wasMoving) setScattered(!scattered);
+  if (greeting.isRevealed() && event.type === 'pointerup' && !wasMoving) setScattered(!scattered);
 }
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, clearPointer);
 
@@ -227,7 +247,7 @@ sound.addEventListener('click', async () => {
     await audio.resume();
     if (playing) return;
     master = audio.createGain();
-    master.gain.value = .28;
+    master.gain.value = greetingSpeaking ? .055 : .28;
     master.connect(audio.destination);
     playing = true;
     melodyIndex = 0;

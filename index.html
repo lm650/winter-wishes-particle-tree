@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#08120e">
-  <meta name="description" content="一棵由星尘组成的互动圣诞树。张开手让星光散开，握拳再把它们聚成一棵树。">
+  <meta name="description" content="一封送给你的圣诞祝福。听完这段冬日来信，散落的星光会为你聚成一棵圣诞树。">
   <title>冬日星愿 · 粒子圣诞树</title>
   <link rel="icon" href="./star.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./main.js"></script>
+  <link rel="stylesheet" href="./style.css?v=greeting">
+  <script type="module" src="./main.js?v=greeting"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -29,7 +29,7 @@
         <span class="brand-mark"><svg><use href="#icon-star"/></svg></span>
         <span><strong>冬日星愿</strong><small>WINTER WISHES</small></span>
       </a>
-      <span class="edition"><i></i> 互动节日贺卡 <span class="edition-slash">/</span> NO. 01</span>
+      <span class="edition"><i></i> 冬日声音贺卡 <span class="edition-slash">/</span> NO. 01</span>
       <div class="header-controls">
         <button class="icon-button" id="sound" type="button" aria-label="开启音乐" title="开启音乐" aria-pressed="false"><svg><use href="#icon-muted"/></svg></button>
         <button class="icon-button" id="fullscreen-toggle" type="button" aria-label="进入全屏" title="进入全屏"><svg><use href="#icon-fullscreen"/></svg></button>
@@ -38,31 +38,52 @@
 
     <main class="main">
       <section class="intro" aria-labelledby="headline">
-        <div class="eyebrow"><span></span> A LITTLE CHRISTMAS MAGIC</div>
-        <h1 id="headline">点亮你的<br><em>星光圣诞树</em></h1>
-        <p class="intro-text">今夜，每一颗星尘都在等你。<br>伸出手，或者轻轻一点，让它们跳一支冬夜的舞。</p>
-        <div class="actions">
-          <button class="button primary" id="magic" type="button" aria-pressed="false"><svg><use href="#icon-star"/></svg><span>散开星尘</span></button>
-          <button class="button secondary" id="camera" type="button" aria-pressed="false" aria-describedby="gesture-note"><svg><use href="#icon-camera"/></svg><span>开启手势</span></button>
+        <div class="eyebrow"><span></span> A CHRISTMAS LETTER</div>
+        <h1 id="headline">送给你的<br><em>圣诞祝福</em></h1>
+        <p class="intro-text">给忙碌的一年留一小段安静。<br>听完这封冬日来信，星光会为你聚成一棵树。</p>
+        <div class="greeting-actions">
+          <button class="button primary" id="greeting-play" type="button"><svg><use href="#icon-play"/></svg><span>播放圣诞祝福</span></button>
+          <span class="greeting-duration"><i></i> 约 16 秒 <b>·</b> 中文语音</span>
         </div>
-        <p class="gesture-note" id="gesture-note" role="status">张手散开 · 握拳聚拢 <span>｜</span> 摄像头可选</p>
+        <p class="greeting-status" id="greeting-status" role="status" hidden></p>
+        <div class="interactive-controls" id="interactive-controls" hidden>
+          <div class="actions">
+            <button class="button secondary" id="magic" type="button" aria-pressed="false"><svg><use href="#icon-star"/></svg><span>散开星尘</span></button>
+            <button class="button secondary" id="camera" type="button" aria-pressed="false" aria-describedby="gesture-note"><svg><use href="#icon-camera"/></svg><span>开启手势</span></button>
+          </div>
+          <p class="gesture-note" id="gesture-note" role="status">张手散开 · 握拳聚拢 <span>｜</span> 摄像头可选</p>
+        </div>
+        <audio id="greeting-audio" src="./blessing.mp3" preload="none" playsinline></audio>
       </section>
 
       <section class="visual" aria-label="互动粒子场景">
-        <div class="stage" id="stage">
+        <div class="stage" id="stage" data-greeting="idle">
           <div class="stage-grid" aria-hidden="true"></div>
           <div class="halo" aria-hidden="true"></div>
           <div class="starfield" id="starfield" aria-hidden="true"></div>
           <span class="corner top-left"></span><span class="corner top-right"></span><span class="corner bottom-left"></span><span class="corner bottom-right"></span>
-          <div class="stage-label"><i></i><span id="scene-label">星树</span></div>
-          <span class="stage-index" aria-hidden="true">01 <b>/</b> WINTER SKY</span>
-          <canvas id="particle-canvas" aria-label="发光的三维粒子圣诞树"></canvas>
+          <div class="stage-label"><i></i><span id="scene-label">圣诞来信</span></div>
+          <span class="stage-index" aria-hidden="true">01 <b>/</b> WITH LOVE</span>
+          <canvas id="particle-canvas" aria-label="冬日星尘"></canvas>
+          <div class="letter-cover" aria-hidden="true">
+            <div class="letter-emblem">
+              <svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="46" stroke-dasharray="1 6" opacity=".55"/><circle cx="48" cy="48" r="36" opacity=".28"/><rect x="23" y="31" width="50" height="34" rx="5"/><path d="m24 34 24 17 24-17M25 63l15-13m31 13L56 50"/><path class="letter-spark" d="M48 42c1 4 2 5 6 6-4 1-5 2-6 6-1-4-2-5-6-6 4-1 5-2 6-6Z"/></svg>
+            </div>
+            <p>冬日来信</p>
+            <span>FOR YOU, WITH LOVE</span>
+          </div>
+          <div class="letter-reading" hidden>
+            <svg aria-hidden="true"><use href="#icon-star"/></svg>
+            <p id="greeting-caption" aria-live="polite" aria-atomic="true"></p>
+            <div id="greeting-progress" class="greeting-progress" role="progressbar" aria-label="祝福播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+          </div>
+          <div class="reveal-glow" aria-hidden="true"></div>
           <div id="camera-card" class="camera-card" hidden><video id="camera-preview" autoplay muted playsinline aria-label="仅在本机显示的摄像头预览"></video><span><i></i> 本地预览</span></div>
-          <div class="stage-tools">
+          <div class="stage-tools" id="stage-tools" hidden>
             <button class="icon-button mini" id="pause" type="button" aria-label="暂停动画" title="暂停动画" aria-pressed="false"><svg><use href="#icon-pause"/></svg></button>
             <button class="icon-button mini" id="reset" type="button" aria-label="重置视角" title="重置视角"><svg><use href="#icon-reset"/></svg></button>
           </div>
-          <p class="orbit-caption"><svg><use href="#icon-orbit"/></svg> 点击散开 / 聚拢 <b>·</b> 拖动旋转</p>
+          <p class="orbit-caption" id="orbit-caption" hidden><svg><use href="#icon-orbit"/></svg> 点击散开 / 聚拢 <b>·</b> 拖动旋转</p>
         </div>
         <div class="theme-row" role="group" aria-label="选择星光配色">
           <span class="theme-label">星光配色</span>
